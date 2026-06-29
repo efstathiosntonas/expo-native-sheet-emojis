@@ -227,9 +227,12 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
                             lastTopPullDragDistance = 0f
                             isHandlingTopPullDrag = false
                             topPullStartY = null
+                            // While the sheet is expanding, halt any momentum scroll but do
+                            // NOT swallow the gesture: intercepting DOWN/UP would cancel an
+                            // emoji tap. Only a drag (ACTION_MOVE below) is intercepted, so a
+                            // plain tap still reaches the cell even mid-expansion.
                             if (isSheetExpansionInProgress) {
                                 rv.stopScroll()
-                                return true
                             }
                         }
                         android.view.MotionEvent.ACTION_UP,
@@ -247,15 +250,22 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
                             velocityTracker = null
                             if (isSheetExpansionInProgress) {
                                 rv.stopScroll()
-                                return true
                             }
                         }
                     }
 
                     if (e.actionMasked == android.view.MotionEvent.ACTION_MOVE) {
                         if (isSheetExpansionInProgress) {
-                            rv.stopScroll()
-                            return true
+                            // Only steal the gesture once it becomes a real drag (past touch
+                            // slop). A finger tap jitters a pixel or two; intercepting that
+                            // here cancels the emoji tap whenever this flag is set while the
+                            // keyboard is up — which is exactly the "can't tap while searching"
+                            // bug. Sub-slop movement falls through so the cell click fires.
+                            if (kotlin.math.abs(e.y - initialTouchY) > touchSlop) {
+                                rv.stopScroll()
+                                return true
+                            }
+                            return false
                         }
 
                         val deltaY = e.y - initialTouchY
