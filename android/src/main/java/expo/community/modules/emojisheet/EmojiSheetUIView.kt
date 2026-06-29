@@ -40,8 +40,11 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         private var cachedData: Pair<List<EmojiCategory>, Map<String, List<String>>>? = null
 
         fun warmCache(context: Context) {
-            if (cachedData != null) return
             val appContext = context.applicationContext
+            cacheScope.launch {
+                appContext.getSharedPreferences(FREQ_PREFS, Context.MODE_PRIVATE).all
+            }
+            if (cachedData != null) return
             cacheScope.launch {
                 loadCachedData(appContext)
             }
