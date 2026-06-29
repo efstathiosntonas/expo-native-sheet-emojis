@@ -50,6 +50,8 @@ class EmojiSheetContentView: ExpoView, EmojiSheetUIViewDelegate {
         super.didMoveToWindow()
         if window != nil {
             onOpen([:])
+        } else {
+            onDismiss([:])
         }
     }
 

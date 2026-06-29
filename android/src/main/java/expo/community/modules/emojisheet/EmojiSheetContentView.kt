@@ -32,6 +32,11 @@ class EmojiSheetContentView(
         onOpen(mapOf<String, Any>())
     }
 
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        onDismiss(mapOf<String, Any>())
+    }
+
     fun applyConfiguration() {
         pickerView.applyConfiguration()
     }
