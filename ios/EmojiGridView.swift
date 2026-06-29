@@ -149,15 +149,26 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
     }
 
     func scrollToSection(_ index: Int) {
-        guard index < sections.count else { return }
+        guard index < sections.count, !sections[index].data.isEmpty else { return }
         isScrollingProgrammatically = true
         let indexPath = IndexPath(item: 0, section: index)
-        if let attributes = collectionView.layoutAttributesForSupplementaryElement(
-            ofKind: UICollectionView.elementKindSectionHeader,
-            at: indexPath
-        ) {
-            let offset = CGPoint(x: 0, y: attributes.frame.origin.y - collectionView.adjustedContentInset.top)
-            collectionView.setContentOffset(offset, animated: true)
+        // The header pins to the visible bounds, so its queried origin.y can be the
+        // sticky position rather than the section's natural top. Items never pin, so
+        // derive the section top from the first item and the (stable) header height.
+        if let itemAttributes = collectionView.layoutAttributesForItem(at: indexPath) {
+            let headerHeight = collectionView.layoutAttributesForSupplementaryElement(
+                ofKind: UICollectionView.elementKindSectionHeader,
+                at: indexPath
+            )?.frame.height ?? 32
+            let sectionTopInset: CGFloat = 4
+            let sectionTop = itemAttributes.frame.origin.y - headerHeight - sectionTopInset
+            let minOffset = -collectionView.adjustedContentInset.top
+            let maxOffset = max(
+                minOffset,
+                collectionView.contentSize.height - collectionView.bounds.height + collectionView.adjustedContentInset.bottom
+            )
+            let target = min(max(sectionTop - collectionView.adjustedContentInset.top, minOffset), maxOffset)
+            collectionView.setContentOffset(CGPoint(x: 0, y: target), animated: true)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             self?.isScrollingProgrammatically = false
