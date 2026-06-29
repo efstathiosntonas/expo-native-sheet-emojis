@@ -57,8 +57,11 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
                     val keywords = loadAllKeywords(context)
                     Pair(categories, keywords).also { cachedData = it }
                 } catch (e: Exception) {
+                    // Degrade to an empty data set instead of throwing an uncaught
+                    // coroutine exception (which would crash the app). Not cached, so a
+                    // later attempt can still succeed. Mirrors iOS, which returns [].
                     android.util.Log.e("EmojiSheet", "Failed to load emoji data", e)
-                    throw e
+                    Pair(emptyList(), emptyMap())
                 }
             }
         }
