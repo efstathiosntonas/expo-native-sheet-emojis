@@ -118,7 +118,9 @@ class EmojiSheetUIView: UIView,
     var showSearch: Bool = true {
         didSet { if showSearch != oldValue { configureLayout() } }
     }
-    var showRecents: Bool = true
+    var showRecents: Bool = true {
+        didSet { if showRecents != oldValue { rebuildLoadedSections() } }
+    }
     var enableSkinTones: Bool = true {
         didSet { gridView.enableSkinTones = enableSkinTones }
     }
@@ -128,15 +130,21 @@ class EmojiSheetUIView: UIView,
     var enableAnimations: Bool = false {
         didSet { gridView.enableAnimations = enableAnimations }
     }
-    var recentLimit: Int = 30
+    var recentLimit: Int = 30 {
+        didSet { if recentLimit != oldValue { rebuildLoadedSections() } }
+    }
     var categoryBarPosition: String = "top" {
         didSet { if categoryBarPosition != oldValue { configureLayout() } }
     }
     var layoutDirection: String = "auto" {
         didSet { applyLayoutDirection() }
     }
-    var categoryNames: [String: String]?
-    var excludeEmojis: Set<String> = []
+    var categoryNames: [String: String]? {
+        didSet { if categoryNames != oldValue { rebuildLoadedSections() } }
+    }
+    var excludeEmojis: Set<String> = [] {
+        didSet { if excludeEmojis != oldValue { rebuildLoadedSections() } }
+    }
 
     private var currentTheme: EmojiSheetTheme = .light
     private var allSections: [EmojiSection] = []
@@ -542,6 +550,11 @@ class EmojiSheetUIView: UIView,
                 self.rebuildSections(searchText: nil)
             }
         }
+    }
+
+    private func rebuildLoadedSections() {
+        guard !allSections.isEmpty else { return }
+        rebuildSections(searchText: currentSearchText)
     }
 
     // iOS version → max Unicode emoji version. Source: https://emojipedia.org/apple

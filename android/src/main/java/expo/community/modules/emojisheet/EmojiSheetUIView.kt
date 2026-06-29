@@ -550,6 +550,13 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         }
     }
 
+    fun rebuildAfterPropChange() {
+        if (allCategories.isEmpty()) return
+        allCategoryKeys = buildCategoryKeys()
+        rebuildCategoryStrip()
+        if (currentSearchQuery.isBlank()) buildAndSetItems() else onSearch(currentSearchQuery)
+    }
+
     fun updateTheme(theme: String) {
         currentTheme = EmojiSheetTheme.fromName(theme)
         applyTheme(currentTheme)

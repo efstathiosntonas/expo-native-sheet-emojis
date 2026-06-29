@@ -61,14 +61,17 @@ class EmojiSheetContentView(
 
     fun updateRecentLimit(limit: Int) {
         pickerView.recentLimit = limit
+        pickerView.rebuildAfterPropChange()
     }
 
     fun updateShowSearch(show: Boolean) {
         pickerView.showSearch = show
+        pickerView.applyConfiguration()
     }
 
     fun updateShowRecents(show: Boolean) {
         pickerView.showRecents = show
+        pickerView.rebuildAfterPropChange()
     }
 
     fun updateEnableSkinTones(enable: Boolean) {
@@ -93,9 +96,11 @@ class EmojiSheetContentView(
 
     fun updateCategoryNames(names: Map<String, String>) {
         pickerView.categoryNames = names
+        pickerView.rebuildAfterPropChange()
     }
 
     fun updateExcludeEmojis(ids: List<String>) {
         pickerView.excludeEmojis = ids.toSet()
+        pickerView.rebuildAfterPropChange()
     }
 }
