@@ -105,6 +105,13 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     var columns: Int = 7
     var emojiSize: Float = 32f
     var showSearch: Boolean = true
+        set(value) {
+            field = value
+            if (!value && currentSearchQuery.isNotBlank()) {
+                searchBar.clearSearch()
+                onSearch("")
+            }
+        }
     var showRecents: Boolean = true
     var enableSkinTones: Boolean = true
     var enableHaptics: Boolean = true
@@ -960,7 +967,10 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         super.onAttachedToWindow()
         if (!viewScope.isActive) {
             viewScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-            loadDataAsync()
+            // Only reload when data hasn't loaded yet; otherwise the populated grid
+            // and category strip survive the detach, so re-running loadDataAsync would
+            // rebuild the strip and reset scroll to 0 on every reattach.
+            if (allCategories.isEmpty()) loadDataAsync()
         }
         ViewCompat.requestApplyInsets(this)
     }
