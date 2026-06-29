@@ -65,7 +65,7 @@ export type EmojiSheetViewProps = ViewProps & {
   onEmojiSelected: (emoji: string, name: string, id: string) => void;
   onDismiss?: () => void;
   onOpen?: () => void;
-  theme?: EmojiSheetTheme | 'dark' | 'light' | 'system';
+  theme?: 'dark' | 'light' | 'system';
   translations?: EmojiSheetTranslations;
   layoutDirection?: 'ltr' | 'rtl' | 'auto';
   categoryBarPosition?: 'top' | 'bottom';

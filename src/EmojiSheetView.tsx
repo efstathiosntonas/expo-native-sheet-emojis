@@ -27,16 +27,10 @@ export default function EmojiSheetView({
   excludeEmojis,
   ...rest
 }: EmojiSheetViewProps) {
-  const resolvedTheme = typeof theme === 'object' ? 'custom' : theme;
-
-  // For custom themes, we pass individual color props through the native view
-  // For now, the declarative view supports 'dark' | 'light' string themes
-  // Custom theme object support would require additional native view props
-
   return (
     <NativeView
       {...rest}
-      theme={resolvedTheme}
+      theme={theme}
       layoutDirection={layoutDirection}
       categoryBarPosition={categoryBarPosition}
       columns={columns}
