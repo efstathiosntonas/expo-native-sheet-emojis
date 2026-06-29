@@ -156,7 +156,7 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
             ofKind: UICollectionView.elementKindSectionHeader,
             at: indexPath
         ) {
-            let offset = CGPoint(x: 0, y: attributes.frame.origin.y - collectionView.contentInset.top)
+            let offset = CGPoint(x: 0, y: attributes.frame.origin.y - collectionView.adjustedContentInset.top)
             collectionView.setContentOffset(offset, animated: true)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
