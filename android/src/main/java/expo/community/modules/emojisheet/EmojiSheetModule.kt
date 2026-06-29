@@ -566,8 +566,19 @@ class EmojiSheetModule : Module() {
 
     private fun parseColor(hex: String?): Int? {
         if (hex == null) return null
+        val trimmed = hex.trim()
+        // 8-digit hex is #RRGGBBAA (CSS / iOS order). Android's Color.parseColor reads
+        // 8-digit as #AARRGGBB, so parse it manually to keep both platforms in sync.
+        if (trimmed.startsWith("#") && trimmed.length == 9) {
+            val value = trimmed.substring(1).toLongOrNull(16) ?: return null
+            val r = ((value shr 24) and 0xFF).toInt()
+            val g = ((value shr 16) and 0xFF).toInt()
+            val b = ((value shr 8) and 0xFF).toInt()
+            val a = (value and 0xFF).toInt()
+            return Color.argb(a, r, g, b)
+        }
         return try {
-            Color.parseColor(hex)
+            Color.parseColor(trimmed)
         } catch (e: IllegalArgumentException) {
             null
         }
