@@ -127,6 +127,12 @@ class EmojiSheetModule : Module() {
 
     private fun presentSheet(options: Map<String, Any>, promise: Promise) {
         val activity = appContext.currentActivity ?: return
+        // Single-flight guard (mirrors iOS): ignore a second present() while a sheet
+        // is already open so the first promise is never orphaned and dialogs cannot stack.
+        if (currentPromise != null || dialog != null) {
+            promise.resolve(Bundle().apply { putBoolean("cancelled", true) })
+            return
+        }
         val themeString = options["theme"] as? String ?: "light"
         val isDark = when (themeString) {
             "dark" -> true
