@@ -21,6 +21,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -150,7 +151,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     private var baseRecyclerBottomPadding = 0
     private var keyboardRecyclerBottomPadding = 0
     private var usesDockedSheetKeyboardInsets = false
-    private val viewScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var viewScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var loadJob: Job? = null
     private var searchJob: Job? = null
 
@@ -954,6 +955,10 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        if (!viewScope.isActive) {
+            viewScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+            loadDataAsync()
+        }
         ViewCompat.requestApplyInsets(this)
     }
 }
