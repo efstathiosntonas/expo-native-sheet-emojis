@@ -1,5 +1,32 @@
 # Changelog
 
+## [2.1.1](https://github.com/efstathiosntonas/expo-native-sheet-emojis/compare/v2.1.0...v2.1.1) (2026-06-29)
+
+### Bug Fixes
+
+* **android:** degrade gracefully when emoji data fails to load ([316a385](https://github.com/efstathiosntonas/expo-native-sheet-emojis/commit/316a385ed649fa16819c2a1165e1388fa3be0036))
+* **android:** don't swallow emoji taps during sheet expansion ([05fdb40](https://github.com/efstathiosntonas/expo-native-sheet-emojis/commit/05fdb40e2055db107df5ee49be28e721f5b1a1ae))
+* **android:** guard against concurrent emoji sheet present() calls ([18f2571](https://github.com/efstathiosntonas/expo-native-sheet-emojis/commit/18f2571facf58869d8fd17c5caeef70c3e9a7ea7))
+* **android:** keep inline emoji grid stable on search-hide and reattach ([3cf9d98](https://github.com/efstathiosntonas/expo-native-sheet-emojis/commit/3cf9d98a103c8773d4b15f162096341cf13453d5))
+* **android:** make bottom category bar layout idempotent ([bd8545b](https://github.com/efstathiosntonas/expo-native-sheet-emojis/commit/bd8545bf93f4abb39548b4c9d4baaa8b408302ff))
+* **android:** parse 8-digit hex colors as RRGGBBAA to match iOS ([f56c2d9](https://github.com/efstathiosntonas/expo-native-sheet-emojis/commit/f56c2d9db7b867c0785e23dc98c8c01534c41f74)), closes [#AARRGGBB](https://github.com/efstathiosntonas/expo-native-sheet-emojis/issues/AARRGGBB) [#00000080](https://github.com/efstathiosntonas/expo-native-sheet-emojis/issues/00000080)
+* **android:** restart coroutine scope when inline view reattaches ([fa67fd3](https://github.com/efstathiosntonas/expo-native-sheet-emojis/commit/fa67fd3827338a1a6f7172234e610014d1ad526e))
+* debounce inline view detach before emitting onDismiss ([c49d997](https://github.com/efstathiosntonas/expo-native-sheet-emojis/commit/c49d9972a2c35c92fe975696e1a762646558bdf0))
+* emit onDismiss when inline EmojiSheetView unmounts ([b97f0ea](https://github.com/efstathiosntonas/expo-native-sheet-emojis/commit/b97f0ea9485dd5d8976145fcc36b42fda9043c45))
+* **ios:** scroll category headers to correct offset ([869b53b](https://github.com/efstathiosntonas/expo-native-sheet-emojis/commit/869b53b9352cadea12bb9055850c2d926336deaa))
+* **ios:** scroll category to its real top despite pinned headers ([8f73f41](https://github.com/efstathiosntonas/expo-native-sheet-emojis/commit/8f73f41f67e9c5fed478486b31e4b5bb95b05ca9))
+* rebuild inline emoji view when declarative props change ([03eb000](https://github.com/efstathiosntonas/expo-native-sheet-emojis/commit/03eb000b2a0ad2e81f38d813549a65c299be6112))
+* **view:** coerce non-string themes before crossing native boundary ([9ca24ea](https://github.com/efstathiosntonas/expo-native-sheet-emojis/commit/9ca24ea42d66efdc24710991cd6dff82e9a00016))
+* **view:** narrow inline EmojiSheetView theme prop to string themes ([1a54a70](https://github.com/efstathiosntonas/expo-native-sheet-emojis/commit/1a54a702c795ee5d22f4aa77275b5492faaf3aac))
+
+### Performance
+
+* **android:** warm frequently-used prefs off the main thread ([184e888](https://github.com/efstathiosntonas/expo-native-sheet-emojis/commit/184e888fb9d1be0e1e1e035150012c92ce2b4f1e))
+
+### Refactoring
+
+* **ios:** remove dead code in emoji view ([4601733](https://github.com/efstathiosntonas/expo-native-sheet-emojis/commit/46017338076acca1ce47329512f08904bb144237))
+
 ## [2.1.0](https://github.com/efstathiosntonas/expo-native-sheet-emojis/compare/v2.0.4...v2.1.0) (2026-05-14)
 
 ### Features
