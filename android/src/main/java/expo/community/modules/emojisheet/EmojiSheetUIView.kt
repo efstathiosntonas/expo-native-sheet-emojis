@@ -130,6 +130,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
 
     private var isSearchActive = false
     private var bottomPillContainer: View? = null
+    private var bottomBarWrapper: FrameLayout? = null
     private var suppressCategorySync = false
     private var currentSearchQuery = ""
     private var didTriggerExpandForCurrentDrag = false
@@ -390,9 +391,13 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         updateRecyclerBottomPadding()
     }
 
-    /** Call after setting configurable properties but before loadDataAsync to apply layout changes. */
+    /**
+     * Call after setting configurable properties to apply grid + layout changes.
+     * Safe to call repeatedly: grid settings are always refreshed, and the
+     * category-bar hierarchy is only moved when the target position actually changes.
+     */
     fun applyConfiguration() {
-        // Update grid adapter settings
+        // Update grid adapter settings (idempotent — safe on every call)
         gridAdapter.spanCount = columns
         gridAdapter.emojiTextSize = emojiSize
         gridAdapter.enableSkinTones = enableSkinTones
@@ -403,72 +408,105 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         // Show/hide search
         searchBar.visibility = if (showSearch) View.VISIBLE else View.GONE
 
-        // Category bar position
+        applyCategoryBarPosition()
+    }
+
+    private fun applyCategoryBarPosition() {
         if (categoryBarPosition == "bottom") {
-            // Move category strip to floating pill overlay at bottom
-            val stripIndex = indexOfChild(categoryStrip)
-            if (stripIndex >= 0) {
-                removeView(categoryStrip)
-            }
-            // Remove contentFrame from linear layout and re-add in a wrapper
-            removeView(contentFrame)
-
-            val density = context.resources.displayMetrics.density
-            val horizontalInset = (16 * density).toInt()
-            val bottomInset = (8 * density).toInt()
-            val stripHeight = (44 * density).toInt()
-            val cornerRadius = 22 * density
-
-            val wrapperFrame = FrameLayout(context).apply {
-                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
-            }
-
-            contentFrame.layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
-            wrapperFrame.addView(contentFrame)
-
-            // Floating pill container with rounded background
-            val pillBackground = android.graphics.drawable.GradientDrawable().apply {
-                setColor(currentTheme.categoryBarBackgroundColor)
-                this.cornerRadius = cornerRadius
-            }
-
-            val pillContainer = FrameLayout(context).apply {
-                background = pillBackground
-                elevation = 8 * density
-                clipToOutline = true
-                outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-            }
-
-            categoryStrip.setBackgroundColor(android.graphics.Color.TRANSPARENT)
-            categoryStrip.layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                stripHeight
-            )
-            pillContainer.addView(categoryStrip)
-
-            pillContainer.layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                stripHeight
-            ).apply {
-                gravity = Gravity.BOTTOM
-                setMargins(horizontalInset, 0, horizontalInset, bottomInset)
-            }
-            bottomPillContainer = pillContainer
-            wrapperFrame.addView(pillContainer)
-
-            // Bottom padding so grid content scrolls above the floating bar
-            val totalBarSpace = stripHeight + bottomInset * 2
-            baseRecyclerBottomPadding = totalBarSpace
-            updateRecyclerBottomPadding()
-
-            addView(wrapperFrame)
+            if (bottomBarWrapper != null) return // already wrapped; do not re-move the hierarchy
+            moveCategoryBarToBottom()
         } else {
-            baseRecyclerBottomPadding = 0
-            updateRecyclerBottomPadding()
+            if (bottomBarWrapper == null) {
+                // Already in the default top layout.
+                baseRecyclerBottomPadding = 0
+                updateRecyclerBottomPadding()
+                return
+            }
+            restoreCategoryBarToTop()
         }
+    }
+
+    private fun moveCategoryBarToBottom() {
+        // Detach the strip and content frame from their current parents (whatever they are).
+        (categoryStrip.parent as? android.view.ViewGroup)?.removeView(categoryStrip)
+        (contentFrame.parent as? android.view.ViewGroup)?.removeView(contentFrame)
+
+        val density = context.resources.displayMetrics.density
+        val horizontalInset = (16 * density).toInt()
+        val bottomInset = (8 * density).toInt()
+        val stripHeight = (44 * density).toInt()
+        val cornerRadius = 22 * density
+
+        val wrapperFrame = FrameLayout(context).apply {
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+
+        contentFrame.layoutParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT
+        )
+        wrapperFrame.addView(contentFrame)
+
+        // Floating pill container with rounded background
+        val pillBackground = android.graphics.drawable.GradientDrawable().apply {
+            setColor(currentTheme.categoryBarBackgroundColor)
+            this.cornerRadius = cornerRadius
+        }
+
+        val pillContainer = FrameLayout(context).apply {
+            background = pillBackground
+            elevation = 8 * density
+            clipToOutline = true
+            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+        }
+
+        categoryStrip.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        categoryStrip.layoutParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            stripHeight
+        )
+        pillContainer.addView(categoryStrip)
+
+        pillContainer.layoutParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            stripHeight
+        ).apply {
+            gravity = Gravity.BOTTOM
+            setMargins(horizontalInset, 0, horizontalInset, bottomInset)
+        }
+        bottomPillContainer = pillContainer
+        wrapperFrame.addView(pillContainer)
+
+        // Bottom padding so grid content scrolls above the floating bar
+        val totalBarSpace = stripHeight + bottomInset * 2
+        baseRecyclerBottomPadding = totalBarSpace
+        updateRecyclerBottomPadding()
+
+        bottomBarWrapper = wrapperFrame
+        addView(wrapperFrame)
+    }
+
+    private fun restoreCategoryBarToTop() {
+        val wrapper = bottomBarWrapper ?: return
+        // Detach views from the wrapper, then drop the wrapper itself.
+        (categoryStrip.parent as? android.view.ViewGroup)?.removeView(categoryStrip)
+        (contentFrame.parent as? android.view.ViewGroup)?.removeView(contentFrame)
+        removeView(wrapper)
+        bottomBarWrapper = null
+        bottomPillContainer = null
+
+        // Restore the default top order: searchBar, categoryStrip, contentFrame.
+        categoryStrip.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        categoryStrip.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+        addView(categoryStrip, indexOfChild(searchBar) + 1)
+        contentFrame.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
+        addView(contentFrame)
+
+        categoryStrip.applyTheme(currentTheme)
+        applyLayoutDirection()
+
+        baseRecyclerBottomPadding = 0
+        updateRecyclerBottomPadding()
     }
 
     private fun setGridItems(items: List<EmojiGridAdapter.ListItem>, sectionPositions: List<Int>) {
