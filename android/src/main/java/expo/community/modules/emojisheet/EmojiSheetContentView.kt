@@ -2,6 +2,8 @@ package expo.community.modules.emojisheet
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
@@ -27,14 +29,30 @@ class EmojiSheetContentView(
         pickerView.loadDataAsync()
     }
 
+    private var hasOpened = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    // A transient detach (layout reparenting, brief clipping) is followed by a
+    // reattach on the same or next loop. Defer the dismiss one loop and skip it if
+    // the view came back, so onDismiss fires only when the view stays detached.
+    private val emitDismissIfStillDetached = Runnable {
+        if (!isAttachedToWindow) {
+            hasOpened = false
+            onDismiss(mapOf<String, Any>())
+        }
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        onOpen(mapOf<String, Any>())
+        mainHandler.removeCallbacks(emitDismissIfStillDetached)
+        if (!hasOpened) {
+            hasOpened = true
+            onOpen(mapOf<String, Any>())
+        }
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        onDismiss(mapOf<String, Any>())
+        mainHandler.post(emitDismissIfStillDetached)
     }
 
     fun applyConfiguration() {

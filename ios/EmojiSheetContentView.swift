@@ -27,6 +27,7 @@ class EmojiSheetContentView: ExpoView, EmojiSheetUIViewDelegate {
     let onDismiss = EventDispatcher()
     let onOpen = EventDispatcher()
     private let pickerView = EmojiSheetUIView()
+    private var hasOpened = false
 
     required init(appContext: AppContext? = nil) {
         super.init(appContext: appContext)
@@ -49,9 +50,21 @@ class EmojiSheetContentView: ExpoView, EmojiSheetUIViewDelegate {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window != nil {
-            onOpen([:])
+            if !hasOpened {
+                hasOpened = true
+                onOpen([:])
+            }
         } else {
-            onDismiss([:])
+            // A transient detach (reparenting, brief clipping) reattaches on the next
+            // runloop. Defer the dismiss and skip it if the view came back, so onDismiss
+            // fires only when the view stays detached (e.g. real unmount).
+            DispatchQueue.main.async { [weak self, dismiss = onDismiss] in
+                if let self {
+                    if self.window != nil { return }
+                    self.hasOpened = false
+                }
+                dismiss([:])
+            }
         }
     }
 
