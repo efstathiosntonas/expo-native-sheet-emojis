@@ -30,7 +30,7 @@ export default function EmojiSheetView({
   return (
     <NativeView
       {...rest}
-      theme={theme}
+      theme={typeof theme === 'string' ? theme : undefined}
       layoutDirection={layoutDirection}
       categoryBarPosition={categoryBarPosition}
       columns={columns}
