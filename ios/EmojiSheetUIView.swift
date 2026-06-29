@@ -768,19 +768,6 @@ class EmojiSheetUIView: UIView,
         return 0
     }
 
-    /// Fast path: checks pre-normalized text first, then falls back to transliteration-aware variants.
-    private func matchesNormalized(_ normalizedText: String, originalText: String, searchVariants: [String]) -> Bool {
-        if searchVariants.contains(where: normalizedText.contains) {
-            return true
-        }
-
-        return Self.normalizedSearchVariants(originalText)
-            .contains { candidateVariant in
-                candidateVariant != normalizedText &&
-                    searchVariants.contains(where: { candidateVariant.contains($0) })
-            }
-    }
-
     // MARK: - Frequently Used
 
     private func loadFrequentlyUsed() -> [EmojiItem] {

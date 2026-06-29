@@ -178,15 +178,8 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
 
     static func applyingSkinTone(_ modifier: String, to emoji: String) -> String {
         var scalars = Array(emoji.unicodeScalars)
-        if scalars.count >= 1 {
-            let modifierScalar = modifier.unicodeScalars.first!
-            // Insert skin tone modifier after the first scalar
-            if scalars.count > 1 && scalars[1] == "\u{200D}" {
-                // ZWJ sequence: insert before ZWJ
-                scalars.insert(modifierScalar, at: 1)
-            } else {
-                scalars.insert(modifierScalar, at: 1)
-            }
+        if scalars.count >= 1, let modifierScalar = modifier.unicodeScalars.first {
+            scalars.insert(modifierScalar, at: 1)
         }
         return String(String.UnicodeScalarView(scalars))
     }
