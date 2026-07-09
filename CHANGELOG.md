@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.1.2](https://github.com/efstathiosntonas/expo-native-sheet-emojis/compare/v2.1.1...v2.1.2) (2026-07-09)
+
+### Bug Fixes
+
+* **types:** add 'search_results' to EmojiSheetCategory type ([9096c28](https://github.com/efstathiosntonas/expo-native-sheet-emojis/commit/9096c28a05d6a9b1a247891001ea46f002be1edc))
+
+### Chores
+
+* updated packages ([ca864b0](https://github.com/efstathiosntonas/expo-native-sheet-emojis/commit/ca864b0c6c4fdba630a50e516b5d81e2ebbaf485))
+
 ## [2.1.1](https://github.com/efstathiosntonas/expo-native-sheet-emojis/compare/v2.1.0...v2.1.1) (2026-06-29)
 
 ### Bug Fixes
