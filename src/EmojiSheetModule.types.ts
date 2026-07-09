@@ -27,7 +27,8 @@ export type EmojiCategory =
   | 'activities'
   | 'objects'
   | 'symbols'
-  | 'flags';
+  | 'flags'
+  | 'search_results';
 
 export type EmojiSheetTranslations = {
   searchPlaceholder?: string;
