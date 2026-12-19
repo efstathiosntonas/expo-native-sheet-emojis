@@ -1,8 +1,7 @@
 import {
   type ConfigPlugin,
-  type ExportedConfigWithProps,
   IOSConfig,
-  withDangerousMod,
+  withGradleProperties,
   withXcodeProject,
 } from 'expo/config-plugins';
 import * as fs from 'fs';
@@ -12,123 +11,138 @@ type EmojiSheetPluginProps = {
   searchLocales?: string[];
 };
 
-const withEmojiSheet: ConfigPlugin<EmojiSheetPluginProps | void> = (
-  config,
-  props
-) => {
-  const searchLocales = (props as EmojiSheetPluginProps | undefined)?.searchLocales ?? [];
+const translationsDir = path.resolve(__dirname, '../../translations');
+const localeProperty = 'expoNativeSheetEmojis.searchLocales';
+const localeGroup = 'EmojiSheetTranslations';
 
-  if (searchLocales.length === 0) {
-    return config;
+type XcodeProject = Parameters<typeof IOSConfig.Target.getNativeTargets>[0];
+type Reference = { value: string; comment?: string };
+type ResourcesPhase = { files: Reference[] };
+
+function applicationTarget(project: XcodeProject, projectName?: string) {
+  const apps = IOSConfig.Target.getNativeTargets(project).filter(([, target]) =>
+    IOSConfig.Target.isTargetOfType(target, IOSConfig.Target.TargetType.APPLICATION)
+  );
+  const app =
+    apps.find(([, target]) => IOSConfig.XcodeUtils.unquote(target.name) === projectName) ??
+    (apps.length === 1 ? apps[0] : undefined);
+  if (!app) {
+    throw new Error('[expo-native-sheet-emojis] Could not identify the application target.');
+  }
+  return app;
+}
+
+// node-xcode's removeResourceFile matches basenames and can remove a different
+// target's file. Follow build-file and file-reference IDs to the exact paths.
+function reconcileResources(
+  project: XcodeProject,
+  projectName: string | undefined,
+  requested: Set<string>
+) {
+  const [targetUuid, target] = applicationTarget(project, projectName);
+  const phases: Record<string, ResourcesPhase | string> =
+    project.hash.project.objects.PBXResourcesBuildPhase;
+  const phaseId = target.buildPhases.find(({ value }: Reference) => phases[value])?.value;
+  const appPhase = phases[phaseId];
+  if (!appPhase || typeof appPhase === 'string') {
+    throw new Error('[expo-native-sheet-emojis] Application target has no resources phase.');
   }
 
-  // iOS: Add locale files directly to the Xcode project's Copy Bundle Resources phase.
-  // This avoids the pod-install-time limitation of s.resources glob evaluation —
-  // files are added to the .xcodeproj by prebuild and survive without re-running pod install.
+  const references = project.pbxFileReferenceSection();
+  const builds = project.pbxBuildFileSection();
+  const managed = new Map<string, string>();
+  // Older plugin versions added files to Resources, sometimes on an extension.
+  for (const name of [localeGroup, 'Resources']) {
+    const group = project.pbxGroupByName(name);
+    if (!group) continue;
+    for (const { value } of group.children) {
+      const filePath = IOSConfig.XcodeUtils.unquote(references[value]?.path ?? '');
+      const owned =
+        name === localeGroup
+          ? /(?:^|\/)translations\/[\w-]+\.json$/.test(filePath)
+          : /^\.\.\/node_modules\/expo-native-sheet-emojis\/translations\/[\w-]+\.json$/.test(
+              filePath
+            );
+      if (owned) managed.set(value, filePath);
+    }
+  }
+
+  const staleBuilds = new Set<string>();
+  for (const [id, phase] of Object.entries(phases)) {
+    if (typeof phase === 'string') continue;
+    phase.files = phase.files.filter(({ value }) => {
+      const filePath = managed.get(builds[value]?.fileRef);
+      if (!filePath) return true;
+      if (id === phaseId && requested.delete(filePath)) return true;
+      staleBuilds.add(value);
+      return false;
+    });
+  }
+
+  for (const { value } of appPhase.files) staleBuilds.delete(value);
+  for (const id of staleBuilds) {
+    delete builds[id];
+    delete builds[`${id}_comment`];
+  }
+  for (const build of Object.values(builds) as { fileRef?: string }[]) {
+    if (build.fileRef) managed.delete(build.fileRef);
+  }
+  for (const id of managed.keys()) {
+    delete references[id];
+    delete references[`${id}_comment`];
+  }
+  for (const name of [localeGroup, 'Resources']) {
+    const group = project.pbxGroupByName(name);
+    if (group)
+      group.children = group.children.filter(({ value }: Reference) => !managed.has(value));
+  }
+
+  if (!requested.size) return;
+  IOSConfig.XcodeUtils.ensureGroupRecursively(project, localeGroup);
+  for (const filepath of requested) {
+    IOSConfig.XcodeUtils.addFileToGroupAndLink({
+      project,
+      filepath,
+      groupName: localeGroup,
+      targetUuid,
+      // Link by phase ID. node-xcode can fall back to the first phase when
+      // matching by the optional "Resources" comment on a target.
+      addFileToProject({ file }) {
+        project.addToPbxFileReferenceSection(file);
+        project.addToPbxBuildFileSection(file);
+        appPhase.files.push({ value: file.uuid, comment: `${file.basename} in Resources` });
+      },
+    });
+  }
+}
+
+const withEmojiSheet: ConfigPlugin<EmojiSheetPluginProps | void> = (config, props) => {
+  const locales = [...new Set(props?.searchLocales ?? [])].filter((locale) => {
+    if (/^[\w-]+$/.test(locale) && fs.existsSync(path.join(translationsDir, `${locale}.json`)))
+      return true;
+    console.warn(`[expo-native-sheet-emojis] Translation file not found for locale: ${locale}`);
+    return false;
+  });
+
   config = withXcodeProject(config, (config) => {
-    const project = config.modResults;
-    const projectRoot = config.modRequest.projectRoot;
-
-    const packageTranslationsDir = path.resolve(
-      projectRoot,
-      'node_modules',
-      'expo-native-sheet-emojis',
-      'translations'
+    const { platformProjectRoot, projectName } = config.modRequest;
+    const files = locales.map((locale) =>
+      path
+        .relative(platformProjectRoot, path.join(translationsDir, `${locale}.json`))
+        .split(path.sep)
+        .join('/')
     );
-
-    if (!fs.existsSync(packageTranslationsDir)) {
-      console.warn(
-        '[expo-native-sheet-emojis] translations/ directory not found in package.'
-      );
-      return config;
-    }
-
-    const target = project.getFirstTarget();
-    if (!target) return config;
-
-    // addResourceFile crashes when no PBXGroup named 'Resources' exists (common in
-    // Expo-generated projects). ensureGroupRecursively creates it if absent — this is
-    // exactly how expo-asset's own config plugin handles the same situation.
-    IOSConfig.XcodeUtils.ensureGroupRecursively(project, 'Resources');
-
-    for (const locale of searchLocales) {
-      const absolutePath = path.join(packageTranslationsDir, `${locale}.json`);
-      if (!fs.existsSync(absolutePath)) {
-        console.warn(
-          `[expo-native-sheet-emojis] Translation file not found for locale: ${locale}`
-        );
-        continue;
-      }
-
-      // Path relative to ios/ where the .xcodeproj lives.
-      // Xcode copies this file into the app bundle at build time.
-      const relativePath = `../node_modules/expo-native-sheet-emojis/translations/${locale}.json`;
-      project.addResourceFile(relativePath, { target: target.uuid });
-    }
-
+    reconcileResources(config.modResults, projectName, new Set(files));
     return config;
   });
 
-  // Android: Copy locale files to the module's assets directory.
-  // Note: the module's Gradle copyTranslations task copies all locales at build time for
-  // bare React Native projects. For Expo managed workflow this plugin runs first and
-  // the Gradle task supplements with any remaining locales.
-  config = withDangerousMod(config, [
-    'android',
-    (config) => {
-      copyAndroidLocaleFiles(config, searchLocales);
-      return config;
-    },
-  ]);
-
-  return config;
-};
-
-function copyAndroidLocaleFiles(
-  config: ExportedConfigWithProps,
-  locales: string[]
-) {
-  const projectRoot = config.modRequest.projectRoot;
-
-  const packageTranslationsDir = path.resolve(
-    projectRoot,
-    'node_modules',
-    'expo-native-sheet-emojis',
-    'translations'
-  );
-
-  if (!fs.existsSync(packageTranslationsDir)) {
-    console.warn(
-      '[expo-native-sheet-emojis] translations/ directory not found in package.'
+  return withGradleProperties(config, (config) => {
+    config.modResults = config.modResults.filter(
+      (entry) => entry.type !== 'property' || entry.key !== localeProperty
     );
-    return;
-  }
-
-  const targetDir = path.resolve(
-    projectRoot,
-    'node_modules',
-    'expo-native-sheet-emojis',
-    'android',
-    'src',
-    'main',
-    'assets',
-    'translations'
-  );
-
-  fs.mkdirSync(targetDir, { recursive: true });
-
-  for (const locale of locales) {
-    const sourceFile = path.join(packageTranslationsDir, `${locale}.json`);
-    const targetFile = path.join(targetDir, `${locale}.json`);
-
-    if (fs.existsSync(sourceFile)) {
-      fs.copyFileSync(sourceFile, targetFile);
-    } else {
-      console.warn(
-        `[expo-native-sheet-emojis] Translation file not found for locale: ${locale}`
-      );
-    }
-  }
-}
+    config.modResults.push({ type: 'property', key: localeProperty, value: locales.join(',') });
+    return config;
+  });
+};
 
 module.exports = withEmojiSheet;

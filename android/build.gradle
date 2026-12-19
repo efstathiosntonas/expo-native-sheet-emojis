@@ -17,6 +17,29 @@ buildscript {
     }
 }
 
+// The Expo plugin sets this property even for an empty selection. Bare apps
+// without the property keep all bundled locales. Sync drops obsolete files.
+def selectedLocales = providers.gradleProperty("expoNativeSheetEmojis.searchLocales").orNull
+def emojiSheetAssets = layout.buildDirectory.dir("generated/emojiSheet/assets")
+def syncEmojiSheetAssets = tasks.register("syncEmojiSheetAssets", Sync) {
+    into emojiSheetAssets
+    // Include the base catalog even when no locales were selected, and ignore
+    // translations left in the source tree by earlier plugin versions.
+    from("src/main/assets") {
+        exclude "translations/**"
+    }
+    if (selectedLocales != "") {
+        from("../translations") {
+            into "translations"
+            if (selectedLocales == null) {
+                include "*.json"
+            } else {
+                include selectedLocales.split(",").collect { it + ".json" }
+            }
+        }
+    }
+}
+
 android {
     namespace "expo.community.modules.emojisheet"
 
@@ -29,13 +52,8 @@ android {
         versionName "1.0.0"
     }
 
-    // Copy translation files from package root into module assets at build time.
-    // This means Android consumers get all translations automatically — no manual setup.
-    task copyTranslations(type: Copy) {
-        from "${projectDir}/../translations"
-        into "${projectDir}/src/main/assets/translations"
-    }
-    preBuild.dependsOn copyTranslations
+    sourceSets.main.assets.setSrcDirs([emojiSheetAssets])
+    preBuild.dependsOn(syncEmojiSheetAssets)
 
     lintOptions {
         abortOnError false
