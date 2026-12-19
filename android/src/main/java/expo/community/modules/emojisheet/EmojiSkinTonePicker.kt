@@ -72,7 +72,7 @@ class EmojiSkinTonePicker(
             val (variantEmoji, _) = pair
             val tv = AppCompatTextView(context).apply {
                 text = variantEmoji
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 28f)
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(cellSize, cellSize)
                 contentDescription = skinToneLabels[index]
