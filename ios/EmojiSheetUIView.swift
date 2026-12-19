@@ -1,11 +1,5 @@
 import UIKit
 
-// MARK: - Delegate Protocol
-
-protocol EmojiSheetUIViewDelegate: AnyObject {
-    func emojiSheetView(_ view: EmojiSheetUIView, didSelectEmoji data: [String: Any])
-}
-
 private struct EmojiDataSnapshot: Sendable {
     let sections: [EmojiSection]
     let keywords: [String: [String]]
@@ -41,7 +35,6 @@ class EmojiSheetUIView: UIView,
     }
 
     static let defaultNoResultsText = "No emojis found"
-    weak var delegate: EmojiSheetUIViewDelegate?
     var onEmojiSelected: (([String: Any]) -> Void)?
     var searchPlaceholder: String? {
         didSet { if let v = searchPlaceholder { searchBar.setPlaceholder(v) } }
@@ -818,7 +811,6 @@ class EmojiSheetUIView: UIView,
             "name": item.name,
             "id": item.id,
         ]
-        delegate?.emojiSheetView(self, didSelectEmoji: data)
         onEmojiSelected?(data)
         lazy var orderedIDs = recents.orderedIDs()
         for picker in Self.mountedPickers.allObjects {
