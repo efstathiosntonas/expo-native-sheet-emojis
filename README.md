@@ -318,7 +318,7 @@ A declarative React component that renders the emoji picker inline.
 | categoryBarPosition | `'top' \| 'bottom'` | `'top'` | Position of the category tab bar |
 | columns | `number` | `7` | Number of emoji columns in the grid |
 | emojiSize | `number` | `32` | Size of each emoji cell in points |
-| recentLimit | `number` | `30` | Maximum number of recently used emojis to track |
+| recentLimit | `number` | `30` | Maximum number of recently used emojis shown. Each selection trims the stored history to the largest `recentLimit` plus excluded emoji count among mounted pickers, and never below 30 entries. |
 | showSearch | `boolean` | `true` | Whether to show the search bar |
 | showRecents | `boolean` | `true` | Whether to show the frequently used section |
 | enableSkinTones | `boolean` | `true` | Whether to enable skin tone selection on long press |
@@ -366,7 +366,7 @@ All theme fields with their purpose:
 | categoryBarPosition | `'top' \| 'bottom'` | `'top'` | Position of the category tab bar |
 | columns | `number` | `7` | Number of columns in the emoji grid |
 | emojiSize | `number` | `32` | Emoji cell size in points |
-| recentLimit | `number` | `30` | Max frequently used emojis |
+| recentLimit | `number` | `30` | Max frequently used emojis. Stored history is trimmed as described for `EmojiSheetView`. |
 | showSearch | `boolean` | `true` | Show the search bar |
 | showRecents | `boolean` | `true` | Show the frequently used section |
 | enableSkinTones | `boolean` | `true` | Enable skin tone long-press |

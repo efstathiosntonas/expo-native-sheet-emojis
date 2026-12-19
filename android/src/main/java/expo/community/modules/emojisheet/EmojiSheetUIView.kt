@@ -811,9 +811,15 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
 
     private fun selectEmoji(item: EmojiItem, displayEmoji: String, toneChanged: Boolean) {
         if (canSelectEmoji?.invoke() == false) return
-        context.getSharedPreferences(EmojiRecents.PREFS, Context.MODE_PRIVATE).edit()
-            .putLong(EmojiRecents.timeKey(item.id), System.currentTimeMillis())
-            .apply()
+        val prefs = context.getSharedPreferences(EmojiRecents.PREFS, Context.MODE_PRIVATE)
+        val timeKey = EmojiRecents.timeKey(item.id)
+        val now = System.currentTimeMillis()
+        val history: MutableMap<String, Any?> = prefs.all.toMutableMap()
+        history[timeKey] = now
+        val keep = EmojiRecents.retainedCount((mountedPickers + this).map { it.recentLimit to it.excludeEmojis.size })
+        val editor = prefs.edit().putLong(timeKey, now)
+        EmojiRecents.keysToPrune(history, keep).forEach { editor.remove(it) }
+        editor.apply()
         onEmojiSelected?.invoke(mapOf("emoji" to displayEmoji, "name" to item.name, "id" to item.id))
         val recentIds by lazy(LazyThreadSafetyMode.NONE) { orderedRecentIds() }
         val tones by lazy(LazyThreadSafetyMode.NONE) { EmojiSkinTonePicker.getPrefs(context).all }

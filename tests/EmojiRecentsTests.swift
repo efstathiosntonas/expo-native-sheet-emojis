@@ -28,8 +28,32 @@ struct EmojiRecentsTests {
 
         let cleared = EmojiRecents(records: nil)
         precondition(EmojiRecents.items(from: cleared.orderedIDs(), in: catalog, excluding: [], limit: 10).isEmpty)
+        checkPruning()
         checkOffsets()
         checkTones()
+    }
+
+    private static func checkPruning() {
+        precondition(EmojiRecents.retainedCount(for: []) == 30)
+        precondition(EmojiRecents.retainedCount(for: [(limit: 0, excluded: 0)]) == 30)
+        precondition(EmojiRecents.retainedCount(for: [(limit: 30, excluded: 5), (limit: 10, excluded: 0)]) == 35)
+        precondition(EmojiRecents.retainedCount(for: [(limit: 80, excluded: 0), (limit: 30, excluded: 2)]) == 80)
+        precondition(EmojiRecents.retainedCount(for: [(limit: Int.max, excluded: 3)]) == Int.max)
+
+        var store = EmojiRecents(records: nil)
+        for index in 0..<40 { store.record("e\(index)", at: TimeInterval(index)) }
+        store.record("e5", at: 100)
+        store.prune(keeping: 3)
+        precondition(store.orderedIDs() == ["e5", "e39", "e38"])
+        precondition(store.records.count == 3)
+
+        var legacy = EmojiRecents(records: ["old": ["count": 9], "a": ["timestamp": 2.0], "b": ["timestamp": 1.0]])
+        legacy.prune(keeping: 2)
+        precondition(legacy.orderedIDs() == ["a", "b"])
+        legacy.prune(keeping: 5)
+        precondition(legacy.orderedIDs() == ["a", "b"])
+        legacy.prune(keeping: -1)
+        precondition(legacy.records.isEmpty)
     }
 
     private static func checkOffsets() {

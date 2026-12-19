@@ -12,6 +12,21 @@ struct EmojiRecents {
         records[id] = ["timestamp": timestamp]
     }
 
+    static let minimumRetainedCount = 30
+
+    static func retainedCount(for pickers: [(limit: Int, excluded: Int)]) -> Int {
+        pickers.reduce(minimumRetainedCount) { kept, picker in
+            let (total, overflow) = max(0, picker.limit).addingReportingOverflow(max(0, picker.excluded))
+            return max(kept, overflow ? Int.max : total)
+        }
+    }
+
+    mutating func prune(keeping count: Int) {
+        for id in orderedIDs().dropFirst(max(0, count)) {
+            records[id] = nil
+        }
+    }
+
     // Order once for all mounted pickers. Each picker has its own catalog, exclusions and limit.
     func orderedIDs() -> [String] {
         var entries: [(id: String, time: TimeInterval)] = []

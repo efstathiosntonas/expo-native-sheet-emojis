@@ -807,6 +807,8 @@ class EmojiSheetUIView: UIView,
         guard canSelectEmoji?() ?? true else { return }
         var recents = EmojiRecents(records: UserDefaults.standard.dictionary(forKey: EmojiRecents.key))
         recents.record(item.id)
+        let pickers = Self.mountedPickers.allObjects + [self]
+        recents.prune(keeping: EmojiRecents.retainedCount(for: pickers.map { (limit: $0.recentLimit, excluded: $0.excludeEmojis.count) }))
         UserDefaults.standard.set(recents.records, forKey: EmojiRecents.key)
         let data: [String: Any] = [
             "emoji": emoji,
