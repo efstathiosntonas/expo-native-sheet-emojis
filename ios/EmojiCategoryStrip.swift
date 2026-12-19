@@ -9,6 +9,11 @@ class EmojiCategoryStrip: UIView, UICollectionViewDataSource, UICollectionViewDe
 
     private var currentTheme: EmojiSheetTheme = .light
     private var selectedIndex: Int = 0
+    var isFloating = false {
+        didSet {
+            if isFloating != oldValue { applyTheme(currentTheme) }
+        }
+    }
     private var isSearchActive = false
 
     private static let sfSymbolForCategory: [String: String] = [
@@ -83,8 +88,9 @@ class EmojiCategoryStrip: UIView, UICollectionViewDataSource, UICollectionViewDe
 
     func applyTheme(_ theme: EmojiSheetTheme) {
         currentTheme = theme
-        backgroundColor = theme.categoryBarBackgroundColor
+        backgroundColor = isFloating ? .clear : theme.categoryBarBackgroundColor
         dividerLine.backgroundColor = theme.dividerColor
+        dividerLine.isHidden = isFloating
         reloadCategories()
     }
 
