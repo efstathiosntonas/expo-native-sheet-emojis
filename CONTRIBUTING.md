@@ -100,11 +100,11 @@ npx expo run:android
 
 ## Generating Translation Files
 
-Translation files are generated from Unicode CLDR annotation data:
+Translation files are generated from Unicode CLDR annotation data. The script needs both CLDR annotation packages at version 48.0.0:
 
 ```bash
-yarn add --dev cldr-annotations-full
-node scripts/build-emoji-translations.mjs
+npm install --prefix /tmp/emoji-cldr --ignore-scripts cldr-annotations-full@48.0.0 cldr-annotations-derived-full@48.0.0
+node scripts/build-emoji-translations.mjs /tmp/emoji-cldr/node_modules
 ```
 
 This produces per-locale JSON files in `translations/`.
