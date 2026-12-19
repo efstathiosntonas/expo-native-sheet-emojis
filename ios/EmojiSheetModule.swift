@@ -48,8 +48,8 @@ public class EmojiSheetModule: Module {
         }
         .runOnQueue(DispatchQueue.main)
 
-        AsyncFunction("clearSkinTonePreferences") {
-            EmojiSheetUIView.clearSkinTonePreferences()
+        AsyncFunction("clearSkinTonePreferences") { (promise: Promise) in
+            EmojiSheetUIView.clearSkinTonePreferences { promise.resolve() }
         }
         .runOnQueue(DispatchQueue.main)
 

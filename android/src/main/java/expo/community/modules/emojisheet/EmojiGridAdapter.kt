@@ -50,8 +50,9 @@ class EmojiGridAdapter(
     private var sectionPositions: List<Int> = emptyList()
     private var tones: Map<String, *> = emptyMap<String, Int>()
 
-    fun setItems(newItems: List<ListItem>, sections: List<Int>) {
-        items = newItems.toMutableList()
+    // The builder transfers ownership. Only this adapter may change the Recents prefix.
+    fun setItems(newItems: MutableList<ListItem>, sections: List<Int>) {
+        items = newItems
         sectionPositions = sections
         notifyDataSetChanged()
     }

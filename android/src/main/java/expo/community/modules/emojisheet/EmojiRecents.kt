@@ -7,13 +7,7 @@ internal object EmojiRecents {
 
     fun timeKey(id: String) = id + TIME_SUFFIX
 
-    fun <T : Any> items(
-        history: Map<String, *>,
-        catalog: Map<String, T>,
-        excluded: Set<String>,
-        limit: Int
-    ): List<T> {
-        if (limit <= 0 || history.isEmpty()) return emptyList()
+    fun orderedIds(history: Map<String, *>): List<String> {
         val entries = mutableListOf<Pair<String, Long>>()
         for ((key, value) in history) {
             val id: String
@@ -31,9 +25,19 @@ internal object EmojiRecents {
                 }
                 else -> continue
             }
-            if (id in catalog && id !in excluded) entries.add(id to timestamp)
+            entries.add(id to timestamp)
         }
         entries.sortWith(compareByDescending<Pair<String, Long>> { it.second }.thenBy { it.first })
-        return entries.take(limit).map { catalog.getValue(it.first) }
+        return entries.map { it.first }
+    }
+
+    fun <T : Any> items(
+        ids: List<String>,
+        catalog: Map<String, T>,
+        excluded: Set<String>,
+        limit: Int
+    ): List<T> {
+        if (limit <= 0) return emptyList()
+        return ids.asSequence().filterNot { it in excluded }.mapNotNull { catalog[it] }.take(limit).toList()
     }
 }

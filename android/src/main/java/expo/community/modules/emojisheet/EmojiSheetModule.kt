@@ -26,6 +26,7 @@ import androidx.lifecycle.LifecycleOwner
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import expo.modules.kotlin.Promise
+import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -75,11 +76,11 @@ class EmojiSheetModule : Module() {
                 }
             }.runOnQueue(Queues.MAIN)
 
-            AsyncFunction("clearRecents") {
+            AsyncFunction("clearRecents").Coroutine { ->
                 appContext.reactContext?.let { EmojiSheetUIView.clearRecents(it) }
             }.runOnQueue(Queues.MAIN)
 
-            AsyncFunction("clearSkinTonePreferences") {
+            AsyncFunction("clearSkinTonePreferences").Coroutine { ->
                 appContext.reactContext?.let { EmojiSheetUIView.clearSkinTonePreferences(it) }
             }.runOnQueue(Queues.MAIN)
 
