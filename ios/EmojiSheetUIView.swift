@@ -110,11 +110,17 @@ class EmojiSheetUIView: UIView,
 
     // MARK: - Configurable Properties
 
-    var columns: Int = 7 {
-        didSet { gridView.columns = columns }
+    var columns = PickerInputs.columns() {
+        didSet {
+            columns = PickerInputs.columns(columns)
+            gridView.columns = columns
+        }
     }
-    var emojiSize: CGFloat = 32 {
-        didSet { gridView.emojiSize = emojiSize }
+    var emojiSize = PickerInputs.emojiSize() {
+        didSet {
+            emojiSize = PickerInputs.emojiSize(emojiSize)
+            gridView.emojiSize = emojiSize
+        }
     }
     var showSearch: Bool = true {
         didSet { if showSearch != oldValue { configureLayout() } }
@@ -131,8 +137,11 @@ class EmojiSheetUIView: UIView,
     var enableAnimations: Bool = false {
         didSet { gridView.enableAnimations = enableAnimations }
     }
-    var recentLimit: Int = 30 {
-        didSet { if recentLimit != oldValue { rebuildLoadedSections() } }
+    var recentLimit = PickerInputs.recentLimit() {
+        didSet {
+            recentLimit = PickerInputs.recentLimit(recentLimit)
+            if recentLimit != oldValue { rebuildLoadedSections() }
+        }
     }
     var categoryBarPosition: String = "top" {
         didSet { if categoryBarPosition != oldValue { configureLayout() } }
@@ -499,23 +508,6 @@ class EmojiSheetUIView: UIView,
         rebuildSections(searchText: currentSearchText)
     }
 
-    // iOS version → max Unicode emoji version. Source: https://emojipedia.org/apple
-    // Cases MUST remain ordered most-specific first (Swift evaluates top-to-bottom).
-    nonisolated private static func maxSupportedEmojiVersion() -> Double {
-        let osVersion = ProcessInfo.processInfo.operatingSystemVersion
-        switch (osVersion.majorVersion, osVersion.minorVersion) {
-        case (18, 4...): return 16.0
-        case (18, _):    return 15.1
-        case (17, 4...): return 15.1
-        case (17, _):    return 15.0
-        case (16, 4...): return 15.0
-        case (16, _):    return 14.0
-        case (15, 4...): return 14.0
-        case (15, _):    return 13.1
-        default:         return 13.1
-        }
-    }
-
     nonisolated private static func parseEmojiJSON() -> [EmojiSection] {
         let bundle = Bundle(for: EmojiSheetUIView.self)
         guard let url = bundle.url(forResource: "emojis", withExtension: "json"),
@@ -525,7 +517,7 @@ class EmojiSheetUIView: UIView,
             return []
         }
 
-        let maxVersion = Self.maxSupportedEmojiVersion()
+        let maxVersion = ProcessInfo.processInfo.operatingSystemVersion.maxSupportedEmojiVersion
         return json.compactMap { sectionDict -> EmojiSection? in
             guard let title = sectionDict["title"] as? String,
                   let items = sectionDict["data"] as? [[String: Any]]

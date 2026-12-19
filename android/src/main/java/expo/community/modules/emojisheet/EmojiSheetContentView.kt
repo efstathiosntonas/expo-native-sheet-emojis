@@ -7,6 +7,7 @@ import android.os.Looper
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
+import java.util.UUID
 
 @SuppressLint("ViewConstructor")
 class EmojiSheetContentView(
@@ -28,24 +29,28 @@ class EmojiSheetContentView(
         pickerView.loadDataAsync()
     }
 
-    private var hasOpened = false
+    private var attachmentId: String? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     // A transient detach (layout reparenting, brief clipping) is followed by a
     // reattach on the same or next loop. Defer the dismiss one loop and skip it if
     // the view came back, so onDismiss fires only when the view stays detached.
     private val emitDismissIfStillDetached = Runnable {
-        if (hasOpened && !isAttachedToWindow) {
-            hasOpened = false
-            onDismiss(mapOf<String, Any>())
-        }
+        val id = attachmentId ?: return@Runnable
+        if (isAttachedToWindow) return@Runnable
+        attachmentId = null
+        val event = mapOf("attachmentId" to id)
+        // Fabric may already have removed the view's event target.
+        appContext.registry.getModule("EmojiSheet")?.sendEvent("onEmojiSheetViewDismissed", event)
+        onDismiss(event)
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         mainHandler.removeCallbacks(emitDismissIfStillDetached)
-        if (!hasOpened) {
-            hasOpened = true
-            onOpen(mapOf<String, Any>())
+        if (attachmentId == null) {
+            val id = UUID.randomUUID().toString()
+            attachmentId = id
+            onOpen(mapOf("attachmentId" to id))
         }
     }
 

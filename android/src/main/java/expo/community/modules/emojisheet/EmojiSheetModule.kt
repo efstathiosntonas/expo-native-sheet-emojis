@@ -54,7 +54,7 @@ class EmojiSheetModule : Module() {
         ModuleDefinition {
             Name("EmojiSheet")
 
-            Events("onSheetOpened")
+            Events("onSheetOpened", "onEmojiSheetViewDismissed")
 
             OnCreate {
                 val ctx = appContext.reactContext ?: return@OnCreate
@@ -104,13 +104,13 @@ class EmojiSheetModule : Module() {
                     view.updateLayoutDirection(direction ?: "auto")
                 }
                 Prop("columns") { view: EmojiSheetContentView, columns: Int? ->
-                    view.updateColumns(columns ?: 7)
+                    view.updateColumns(columns ?: PickerInputs.columns())
                 }
                 Prop("emojiSize") { view: EmojiSheetContentView, size: Double? ->
-                    view.updateEmojiSize(size?.toFloat() ?: 32f)
+                    view.updateEmojiSize(size?.toFloat() ?: PickerInputs.emojiSize())
                 }
                 Prop("recentLimit") { view: EmojiSheetContentView, limit: Int? ->
-                    view.updateRecentLimit(limit ?: 30)
+                    view.updateRecentLimit(limit ?: PickerInputs.recentLimit())
                 }
                 Prop("showSearch") { view: EmojiSheetContentView, show: Boolean? ->
                     view.updateShowSearch(show ?: true)
@@ -174,14 +174,14 @@ class EmojiSheetModule : Module() {
         // Parse new options
         @Suppress("UNCHECKED_CAST")
         val snapPoints = (options["snapPoints"] as? List<*>)?.mapNotNull { (it as? Number)?.toDouble() } ?: listOf(0.5, 1.0)
-        val columns = (options["columns"] as? Number)?.toInt() ?: 7
-        val emojiSize = (options["emojiSize"] as? Number)?.toFloat() ?: 32f
+        val columns = (options["columns"] as? Number)?.toInt() ?: PickerInputs.columns()
+        val emojiSize = (options["emojiSize"] as? Number)?.toFloat() ?: PickerInputs.emojiSize()
         val showSearch = options["showSearch"] as? Boolean ?: true
         val showRecents = options["showRecents"] as? Boolean ?: true
         val enableSkinTones = options["enableSkinTones"] as? Boolean ?: true
         val enableHaptics = options["enableHaptics"] as? Boolean ?: true
         val enableAnimations = options["enableAnimations"] as? Boolean ?: false
-        val recentLimit = (options["recentLimit"] as? Number)?.toInt() ?: 30
+        val recentLimit = (options["recentLimit"] as? Number)?.toInt() ?: PickerInputs.recentLimit()
         val gestureEnabled = options["gestureEnabled"] as? Boolean ?: true
         val backdropOpacity = (options["backdropOpacity"] as? Number)?.toFloat() ?: if (isDark) 0.4f else 0.22f
         val categoryBarPosition = options["categoryBarPosition"] as? String ?: "top"
@@ -583,6 +583,7 @@ class EmojiSheetModule : Module() {
     private fun parseColor(hex: String?): Int? {
         if (hex == null) return null
         val trimmed = hex.trim()
+        if (trimmed.isEmpty()) return null
         // 8-digit hex is #RRGGBBAA (CSS / iOS order). Android's Color.parseColor reads
         // 8-digit as #AARRGGBB, so parse it manually to keep both platforms in sync.
         if (trimmed.startsWith("#") && trimmed.length == 9) {

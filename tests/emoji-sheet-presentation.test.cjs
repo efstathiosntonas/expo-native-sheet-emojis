@@ -1,3 +1,5 @@
+'use strict';
+
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { readFileSync } = require('node:fs');
@@ -73,6 +75,24 @@ test('the original handler is removed before it runs, even if it throws', async 
   await result;
 });
 
+test('a replaced onOpen method still receives the original options object', async () => {
+  const { sheet, calls, open } = setup();
+  const themes = [];
+  const options = {
+    theme: 'dark',
+    onOpen() {
+      assert.equal(this, options);
+      themes.push(this.theme);
+    },
+  };
+  const result = sheet.present(options);
+  options.onOpen = () => assert.fail('replacement handler ran');
+  open(calls[0]);
+  assert.deepEqual(themes, ['dark']);
+  calls[0].resolve({ cancelled: true });
+  await result;
+});
+
 test('a legacy empty open event cannot leak to an overlapping request', async () => {
   const { sheet, calls, events } = setup();
   const first = sheet.present();
@@ -90,6 +110,42 @@ test('a legacy empty open event cannot leak to an overlapping request', async ()
   await next;
 });
 
+test('a legacy open is handed off to a request started before the first finally runs', async () => {
+  const { sheet, calls, events } = setup();
+  const opened = [];
+  const first = sheet.present();
+  calls[0].resolve({ cancelled: true });
+  const next = sheet.present({ onOpen: () => opened.push('next') });
+  const last = sheet.present({ onOpen: () => opened.push('last') });
+  await first;
+  events.emit('onSheetOpened', {});
+  events.emit('onSheetOpened');
+  assert.deepEqual(opened, ['next']);
+  calls[1].resolve({ cancelled: true });
+  calls[2].resolve({ cancelled: true });
+  await Promise.all([next, last]);
+  assert.equal(events.listenerCount('onSheetOpened'), 0);
+});
+
+test('rejected overlaps release their place without stealing legacy open events', async () => {
+  const { sheet, calls, events } = setup();
+  const opened = [];
+  const first = sheet.present({ onOpen: () => opened.push('first') });
+  const rejected = sheet.present({ onOpen: () => assert.fail('rejected request opened') });
+  calls[1].reject(new Error('busy'));
+  await assert.rejects(rejected, /busy/);
+  const next = sheet.present({ onOpen: () => opened.push('next') });
+  events.emit('onSheetOpened', {});
+  assert.deepEqual(opened, ['first']);
+  calls[0].reject(new Error('lost activity'));
+  await assert.rejects(first, /lost activity/);
+  events.emit('onSheetOpened', {});
+  assert.deepEqual(opened, ['first', 'next']);
+  calls[2].resolve({ cancelled: true });
+  await next;
+  assert.equal(events.listenerCount('onSheetOpened'), 0);
+});
+
 test('native failures remove pending handlers and release ownership', async () => {
   const { sheet, calls, events, native } = setup();
   const onOpen = () => assert.fail('failed request opened');
@@ -98,9 +154,18 @@ test('native failures remove pending handlers and release ownership', async () =
   await assert.rejects(pending, /rejected/);
   assert.equal(events.listenerCount('onSheetOpened'), 0);
 
+  const present = native.present;
   native.present = () => {
     throw new Error('synchronous');
   };
   await assert.rejects(sheet.present({ onOpen }), /synchronous/);
   assert.equal(events.listenerCount('onSheetOpened'), 0);
+
+  native.present = present;
+  let opened = 0;
+  const next = sheet.present({ onOpen: () => opened++ });
+  events.emit('onSheetOpened', {});
+  assert.equal(opened, 1);
+  calls[1].resolve({ cancelled: true });
+  await next;
 });

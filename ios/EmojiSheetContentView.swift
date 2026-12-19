@@ -27,7 +27,7 @@ class EmojiSheetContentView: ExpoView, EmojiSheetUIViewDelegate {
     let onDismiss = EventDispatcher()
     let onOpen = EventDispatcher()
     private let pickerView = EmojiSheetUIView()
-    private var hasOpened = false
+    private var attachmentId: String?
     private var attachmentGeneration = 0
 
     required init(appContext: AppContext? = nil) {
@@ -52,20 +52,25 @@ class EmojiSheetContentView: ExpoView, EmojiSheetUIViewDelegate {
         super.didMoveToWindow()
         attachmentGeneration &+= 1
         if window != nil {
-            if !hasOpened {
-                hasOpened = true
-                onOpen([:])
+            if attachmentId == nil {
+                let id = UUID().uuidString
+                attachmentId = id
+                onOpen(["attachmentId": id])
             }
-        } else {
+        } else if let attachmentId {
             // A transient detach (reparenting, brief clipping) reattaches on the next
             // runloop. Defer the dismiss and skip it if the view came back, so onDismiss
             // fires only when the view stays detached (e.g. real unmount).
             let generation = attachmentGeneration
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.attachmentGeneration == generation,
-                      self.window == nil, self.hasOpened else { return }
-                self.hasOpened = false
-                self.onDismiss([:])
+            // Keep the view for this one turn so the module can report a detach
+            // even after Fabric removes the view's event target.
+            DispatchQueue.main.async { [self] in
+                guard attachmentGeneration == generation, window == nil else { return }
+                self.attachmentId = nil
+                let event = ["attachmentId": attachmentId]
+                let module = appContext?.moduleRegistry.get(moduleWithName: "EmojiSheet") as? EmojiSheetModule
+                module?.sendEvent("onEmojiSheetViewDismissed", event)
+                onDismiss(event)
             }
         }
     }
