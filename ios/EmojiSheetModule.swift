@@ -108,6 +108,9 @@ public class EmojiSheetModule: Module {
             Prop("theme") { (view, theme: String?) in
                 view.updateTheme(theme ?? "light")
             }
+            Prop("customTheme") { (view, values: [String: Any]?) in
+                view.updateCustomTheme(values)
+            }
             Prop("categoryBarPosition") { (view, position: String?) in
                 view.updateCategoryBarPosition(position ?? "top")
             }
@@ -208,6 +211,9 @@ public class EmojiSheetModule: Module {
         let window = UIWindow(windowScene: windowScene)
         window.windowLevel = .normal + 1
         window.backgroundColor = .clear
+        window.overrideUserInterfaceStyle = EmojiSheetTheme.sheetInterfaceStyle(
+            presenterWindow: presenter.viewIfLoaded?.window
+        )
 
         // Build the emoji picker
         let pickerView = EmojiSheetUIView(isModal: true)
@@ -231,7 +237,7 @@ public class EmojiSheetModule: Module {
             sheetVC?.applyTheme(theme)
         }
         if themeString == "custom" {
-            pickerView.applyCustomTheme(customTheme(options))
+            pickerView.applyCustomTheme(.custom(options["customTheme"] as? [String: Any] ?? [:]))
         } else {
             pickerView.updateTheme(themeString)
         }
@@ -326,51 +332,6 @@ public class EmojiSheetModule: Module {
             presentation.stopObservingScene()
             presentation.hideWindow()
         }
-    }
-
-    private func customTheme(_ options: [String: Any]) -> EmojiSheetTheme {
-        func color(_ key: String) -> UIColor? { parseColor(options[key] as? String) }
-
-        let defaults = EmojiSheetTheme.light
-        let secondary = color("textSecondaryColor") ?? defaults.textSecondaryColor
-        return EmojiSheetTheme(
-            backgroundColor: color("backgroundColor") ?? defaults.backgroundColor,
-            searchBarBackgroundColor: color("searchBarBackgroundColor") ?? defaults.searchBarBackgroundColor,
-            textColor: color("textColor") ?? defaults.textColor,
-            textSecondaryColor: secondary,
-            dividerColor: color("dividerColor") ?? defaults.dividerColor,
-            accentColor: color("accentColor") ?? defaults.accentColor,
-            categoryIconColor: color("categoryIconColor") ?? secondary,
-            categoryActiveIconColor: color("categoryActiveIconColor"),
-            categoryActiveBackgroundColor: color("categoryActiveBackgroundColor"),
-            handleColor: color("handleColor"),
-            categoryBarBackgroundColor: color("categoryBarBackgroundColor"),
-            searchTextColor: color("searchTextColor"),
-            placeholderTextColor: color("placeholderTextColor"),
-            selectionColor: color("selectionColor")
-        )
-    }
-
-    private func parseColor(_ hex: String?) -> UIColor? {
-        guard let hex = hex, hex.hasPrefix("#"), hex.count >= 7 else { return nil }
-        let start = hex.index(hex.startIndex, offsetBy: 1)
-        let hexColor = String(hex[start...])
-        guard let rgb = UInt64(hexColor, radix: 16) else { return nil }
-        let hasAlpha = hexColor.count == 8
-        if hasAlpha {
-            return UIColor(
-                red: CGFloat((rgb >> 24) & 0xFF) / 255,
-                green: CGFloat((rgb >> 16) & 0xFF) / 255,
-                blue: CGFloat((rgb >> 8) & 0xFF) / 255,
-                alpha: CGFloat(rgb & 0xFF) / 255
-            )
-        }
-        return UIColor(
-            red: CGFloat((rgb >> 16) & 0xFF) / 255,
-            green: CGFloat((rgb >> 8) & 0xFF) / 255,
-            blue: CGFloat(rgb & 0xFF) / 255,
-            alpha: 1
-        )
     }
 }
 

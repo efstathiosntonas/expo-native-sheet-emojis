@@ -13,6 +13,32 @@ const { outputText } = ts.transpileModule(readFileSync(filename, 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 });
 const loadWrapper = compileFunction(outputText, ['exports', 'require'], { filename });
+const normalizeColor = require('@react-native/normalize-colors');
+
+function processColor(color) {
+  const normalized = normalizeColor(color);
+  if (typeof normalized !== 'number') return undefined;
+  return ((normalized << 24) | (normalized >>> 8)) >>> 0;
+}
+
+function loadSource(path, modules) {
+  const sourceFile = require.resolve(path);
+  const { outputText: source } = ts.transpileModule(readFileSync(sourceFile, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  });
+  const moduleExports = {};
+  compileFunction(source, ['exports', 'require'], { filename: sourceFile })(
+    moduleExports,
+    (name) => {
+      assert.ok(name in modules, `unexpected import ${name}`);
+      return modules[name];
+    }
+  );
+  return moduleExports;
+}
+
+const nativeOptions = loadSource('../src/nativeOptions.ts', { 'react-native': { processColor } });
+const themes = loadSource('../src/themes.ts', {});
 
 function setup() {
   const events = new EventEmitter();
@@ -29,7 +55,8 @@ function setup() {
     },
   };
   const exports = {};
-  loadWrapper(exports, () => ({ requireNativeModule: () => native }));
+  const expo = { requireNativeModule: () => native };
+  loadWrapper(exports, (name) => (name === './nativeOptions' ? nativeOptions : expo));
   const open = ({ presentationId }) => events.emit('onSheetOpened', { presentationId });
   return { sheet: exports.default, events, calls, native, open };
 }
@@ -178,4 +205,131 @@ test('native failures remove pending handlers and release ownership', async () =
   assert.equal(opened, 1);
   calls[1].resolve({ cancelled: true });
   await next;
+});
+
+const nativePalettes = {
+  light: {
+    backgroundColor: '#FFFFFFFF',
+    searchBarBackgroundColor: '#F0F0F0FF',
+    textColor: '#000000FF',
+    textSecondaryColor: '#00000080',
+    accentColor: '#EA4578FF',
+    dividerColor: '#E0E0E0FF',
+    categoryIconColor: '#00000080',
+    categoryActiveIconColor: '#EA4578FF',
+    categoryActiveBackgroundColor: '#E0E0E0FF',
+    handleColor: '#B8B8B8FF',
+    categoryBarBackgroundColor: '#FFFFFFFF',
+    backdropOpacity: 0.22,
+  },
+  dark: {
+    backgroundColor: '#1A1A2EFF',
+    searchBarBackgroundColor: '#2A2F39FF',
+    textColor: '#FFFFFFFF',
+    textSecondaryColor: '#FFFFFF99',
+    accentColor: '#EA4578FF',
+    dividerColor: '#FFFFFF26',
+    categoryIconColor: '#FFFFFF80',
+    categoryActiveIconColor: '#EA4578FF',
+    categoryActiveBackgroundColor: '#FFFFFF26',
+    handleColor: '#808080FF',
+    categoryBarBackgroundColor: '#1A1A2EFF',
+    backdropOpacity: 0.4,
+  },
+};
+
+async function presentedOptions(options) {
+  const { sheet, native } = setup();
+  let received;
+  native.present = async (nativeOptions) => {
+    received = nativeOptions;
+    return { cancelled: true };
+  };
+  await sheet.present(options);
+  return received;
+}
+
+test('named themes reach native unchanged', async () => {
+  for (const theme of ['light', 'dark', 'system']) {
+    const options = await presentedOptions({ theme });
+    assert.equal(options.theme, theme);
+    assert.equal(options.customTheme, undefined);
+  }
+});
+
+test('exported presets resolve to the native light and dark palettes', async () => {
+  for (const [name, preset] of [
+    ['light', themes.lightTheme],
+    ['dark', themes.darkTheme],
+  ]) {
+    const options = await presentedOptions({ theme: preset });
+    assert.equal(options.theme, 'custom');
+    assert.deepEqual(options.customTheme, nativePalettes[name]);
+  }
+});
+
+test('custom theme colours are normalized to #RRGGBBAA on both platforms', async () => {
+  const options = await presentedOptions({
+    theme: {
+      backgroundColor: 'black',
+      searchBarBackgroundColor: '#abc',
+      textColor: 'rgba(255, 0, 0, 0.5)',
+      textSecondaryColor: '#1234567',
+      accentColor: '#ea457880',
+      dividerColor: 'not a colour',
+      handleColor: ' #FFFFFF',
+    },
+  });
+  assert.equal(options.theme, 'custom');
+  assert.deepEqual(options.customTheme, {
+    backgroundColor: '#000000FF',
+    searchBarBackgroundColor: '#AABBCCFF',
+    textColor: '#FF000080',
+    accentColor: '#EA457880',
+  });
+  for (const key of ['backgroundColor', 'textColor', 'dividerColor']) {
+    assert.equal(options[key], undefined);
+  }
+});
+
+test('every theme field is forwarded, including fields added later', async () => {
+  const theme = {
+    backgroundColor: '#010203',
+    searchBarBackgroundColor: '#040506',
+    textColor: '#070809',
+    textSecondaryColor: '#0A0B0C',
+    searchTextColor: '#0D0E0F',
+    placeholderTextColor: '#101112',
+    accentColor: '#131415',
+    selectionColor: '#161718',
+    categoryIconColor: '#191A1B',
+    categoryActiveIconColor: '#1C1D1E',
+    categoryActiveBackgroundColor: '#1F2021',
+    handleColor: '#222324',
+    dividerColor: '#252627',
+    categoryBarBackgroundColor: '#28292A',
+    futureColor: '#2B2C2D',
+    backdropOpacity: 0,
+  };
+  const { customTheme } = await presentedOptions({ theme });
+  assert.deepEqual(Object.keys(customTheme).sort(), Object.keys(theme).sort());
+  assert.equal(customTheme.futureColor, '#2B2C2DFF');
+  assert.equal(customTheme.backdropOpacity, 0);
+  const invalid = await presentedOptions({
+    theme: { ...theme, backdropOpacity: Number.NaN },
+  });
+  assert.equal('backdropOpacity' in invalid.customTheme, false);
+});
+
+test('Android signed and iOS unsigned processed colours give the same native string', () => {
+  const android = loadSource('../src/nativeOptions.ts', {
+    'react-native': { processColor: (color) => processColor(color) | 0 },
+  });
+  for (const color of ['red', '#00000080', '#FFFFFF26', 'transparent', 'hsl(0, 0%, 50%)']) {
+    assert.equal(android.nativeColor(color), nativeOptions.nativeColor(color));
+  }
+  assert.equal(android.nativeColor('red'), '#FF0000FF');
+  assert.equal(android.nativeColor('transparent'), '#00000000');
+  assert.equal(nativeOptions.nativeColor(undefined), undefined);
+  assert.equal(nativeOptions.nativeColor(0xff0000ff), undefined);
 });

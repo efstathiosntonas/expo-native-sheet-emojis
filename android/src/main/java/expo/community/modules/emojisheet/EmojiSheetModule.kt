@@ -98,6 +98,9 @@ class EmojiSheetModule : Module() {
                 Prop("theme") { view: EmojiSheetContentView, theme: String? ->
                     view.updateTheme(theme ?: "light")
                 }
+                Prop("customTheme") { view: EmojiSheetContentView, values: Map<String, Any>? ->
+                    view.updateCustomTheme(values)
+                }
                 Prop("categoryBarPosition") { view: EmojiSheetContentView, position: String? ->
                     view.updateCategoryBarPosition(position ?: "top")
                 }
@@ -302,7 +305,9 @@ class EmojiSheetModule : Module() {
             bottomSheet.window?.setDimAmount(backdropOpacity ?: theme.defaultBackdropOpacity)
         }
         if (themeString == "custom") {
-            pickerView.applyCustomTheme(customTheme(options))
+            @Suppress("UNCHECKED_CAST")
+            val values = options["customTheme"] as? Map<String, Any?>
+            pickerView.applyCustomTheme(EmojiSheetTheme.custom(values.orEmpty()))
         } else {
             pickerView.updateTheme(themeString)
         }
@@ -567,52 +572,5 @@ class EmojiSheetModule : Module() {
                 }
             })
             .start()
-    }
-
-    private fun customTheme(options: Map<String, Any>): EmojiSheetTheme {
-        fun color(key: String) = parseColor(options[key] as? String)
-
-        val defaults = EmojiSheetTheme.light
-        val background = color("backgroundColor") ?: defaults.backgroundColor
-        val secondary = color("textSecondaryColor") ?: defaults.textSecondaryColor
-        val accent = color("accentColor") ?: defaults.accentColor
-        val divider = color("dividerColor") ?: defaults.dividerColor
-        return defaults.copy(
-            backgroundColor = background,
-            searchBarBackgroundColor = color("searchBarBackgroundColor") ?: defaults.searchBarBackgroundColor,
-            textColor = color("textColor") ?: defaults.textColor,
-            textSecondaryColor = secondary,
-            dividerColor = divider,
-            accentColor = accent,
-            categoryIconColor = color("categoryIconColor") ?: secondary,
-            categoryActiveIconColor = color("categoryActiveIconColor") ?: accent,
-            categoryActiveBackgroundColor = color("categoryActiveBackgroundColor") ?: divider,
-            handleColor = color("handleColor") ?: defaults.handleColor,
-            categoryBarBackgroundColor = color("categoryBarBackgroundColor") ?: background,
-            searchTextColor = color("searchTextColor"),
-            placeholderTextColor = color("placeholderTextColor"),
-            selectionColor = color("selectionColor")
-        )
-    }
-
-    private fun parseColor(hex: String?): Int? {
-        if (hex == null) return null
-        val trimmed = hex.trim()
-        if (trimmed.isEmpty()) return null
-        // 8-digit hex is #RRGGBBAA (CSS / iOS order). Android's Color.parseColor reads
-        // 8-digit as #AARRGGBB, so parse it manually to keep both platforms in sync.
-        if (trimmed.startsWith("#") && trimmed.length == 9) {
-            val value = trimmed.substring(1).toLongOrNull(16) ?: return null
-            val r = ((value shr 24) and 0xFF).toInt()
-            val g = ((value shr 16) and 0xFF).toInt()
-            val b = ((value shr 8) and 0xFF).toInt()
-            val a = (value and 0xFF).toInt()
-            return Color.argb(a, r, g, b)
-        }
-        return try {
-            Color.parseColor(trimmed)
-        } catch (e: IllegalArgumentException) {
-            null
-        }
     }
 }

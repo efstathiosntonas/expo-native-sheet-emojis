@@ -36,6 +36,8 @@ class EmojiSheetContentView: ExpoView {
     private let pickerView = EmojiSheetUIView()
     private var attachmentId: String?
     private var attachmentGeneration = 0
+    private var themeName = "light"
+    private var customTheme: [String: Any]?
 
     required init(appContext: AppContext? = nil) {
         super.init(appContext: appContext)
@@ -85,7 +87,21 @@ class EmojiSheetContentView: ExpoView {
     }
 
     func updateTheme(_ theme: String) {
-        pickerView.updateTheme(theme)
+        themeName = theme
+        applyTheme()
+    }
+
+    func updateCustomTheme(_ values: [String: Any]?) {
+        customTheme = values
+        applyTheme()
+    }
+
+    private func applyTheme() {
+        if themeName == "custom" {
+            pickerView.applyCustomTheme(.custom(customTheme ?? [:]))
+        } else {
+            pickerView.updateTheme(themeName)
+        }
     }
 
     func updateCategoryBarPosition(_ position: String) {

@@ -15,6 +15,7 @@ export type EmojiSheetTheme = {
   handleColor?: string;
   dividerColor: string;
   categoryBarBackgroundColor?: string;
+  backdropOpacity?: number;
 };
 
 export type EmojiCategory =
@@ -72,7 +73,7 @@ export type EmojiSheetViewProps = ViewProps & {
   onEmojiSelected: (emoji: string, name: string, id: string) => void;
   onDismiss?: () => void;
   onOpen?: () => void;
-  theme?: 'dark' | 'light' | 'system';
+  theme?: EmojiSheetTheme | 'dark' | 'light' | 'system';
   translations?: EmojiSheetTranslations;
   layoutDirection?: 'ltr' | 'rtl' | 'auto';
   categoryBarPosition?: 'top' | 'bottom';
@@ -96,6 +97,7 @@ export type EmojiSheetNativeViewProps = ViewProps & {
   onDismiss?: (event: { nativeEvent: {} }) => void;
   onOpen?: (event: { nativeEvent: {} }) => void;
   theme?: string;
+  customTheme?: Record<string, string | number>;
   layoutDirection?: 'ltr' | 'rtl' | 'auto';
   categoryBarPosition?: string;
   /** Integer from 1 to 100. Defaults to 7. */

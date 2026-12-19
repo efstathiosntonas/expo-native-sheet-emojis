@@ -31,9 +31,31 @@ const expo = {
     },
   }),
 };
-compileFunction(outputText, ['exports', 'require'], { filename })(viewExports, (name) =>
-  name === 'expo' ? expo : require(name)
-);
+const normalizeColor = require('@react-native/normalize-colors');
+const optionsFile = require.resolve('../src/nativeOptions.ts');
+const nativeOptions = {};
+compileFunction(
+  ts.transpileModule(readFileSync(optionsFile, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText,
+  ['exports', 'require'],
+  { filename: optionsFile }
+)(nativeOptions, (name) => {
+  assert.equal(name, 'react-native');
+  return {
+    processColor(color) {
+      const normalized = normalizeColor(color);
+      return typeof normalized === 'number'
+        ? ((normalized << 24) | (normalized >>> 8)) >>> 0
+        : undefined;
+    },
+  };
+});
+compileFunction(outputText, ['exports', 'require'], { filename })(viewExports, (name) => {
+  if (name === 'expo') return expo;
+  if (name === './nativeOptions') return nativeOptions;
+  return require(name);
+});
 
 async function mount(props, initialMode = 'visible') {
   const tree = (mode, props) =>
@@ -181,4 +203,37 @@ test('a mounted view that leaves the window dismisses and reopens when it return
   await Promise.resolve();
   assert.deepEqual(calls, ['open', 'dismiss', 'open', 'dismiss']);
   assert.equal(events.listenerCount('onEmojiSheetViewDismissed'), 0);
+});
+
+test('theme objects reach the native view as a custom theme', async () => {
+  const view = await mount({
+    theme: {
+      backgroundColor: 'black',
+      searchBarBackgroundColor: '#2A2F39',
+      textColor: '#FFFFFF',
+      textSecondaryColor: '#FFFFFF99',
+      accentColor: '#EA4578',
+      dividerColor: '#FFFFFF26',
+      backdropOpacity: 0.4,
+    },
+    translations: { searchPlaceholder: '', categoryNames: { flags: 'Banners' } },
+  });
+  const native = view.native();
+  assert.equal(native.theme, 'custom');
+  assert.deepEqual(native.customTheme, {
+    backgroundColor: '#000000FF',
+    searchBarBackgroundColor: '#2A2F39FF',
+    textColor: '#FFFFFFFF',
+    textSecondaryColor: '#FFFFFF99',
+    accentColor: '#EA4578FF',
+    dividerColor: '#FFFFFF26',
+    backdropOpacity: 0.4,
+  });
+  assert.equal(native.searchPlaceholder, '');
+  assert.equal('noResultsText' in native, false);
+  assert.deepEqual(native.categoryNames, { flags: 'Banners' });
+  await view.update('visible', { theme: 'dark' });
+  assert.equal(view.native().theme, 'dark');
+  assert.equal(view.native().customTheme, undefined);
+  await view.unmount();
 });
