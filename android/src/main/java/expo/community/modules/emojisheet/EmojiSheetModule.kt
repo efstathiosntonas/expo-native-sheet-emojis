@@ -340,6 +340,12 @@ class EmojiSheetModule : Module() {
         var keyboardHeight = 0
         var hidingKeyboardForDrag = false
 
+        fun updateGestureState(state: Int) {
+            // Docking the keyboard can move just the expanded stop.
+            val equalStops = fullHeightOnly || (halfExpandedRatio == expandedRatio && keyboardHeight == 0)
+            pickerView.sheetGestureState = pickerView.sheetGestureState.onMaterialState(state, equalStops)
+        }
+
         fun settleAt(state: Int) {
             val behavior = bottomSheet.behavior
             if (currentPresentation?.dialog !== bottomSheet || isAnimatingClose ||
@@ -376,8 +382,12 @@ class EmojiSheetModule : Module() {
                     dismissKeyboardForDrag()
                 }
             },
-            drag = { distance -> updateSheetDrag(bottomSheet, distance) },
-            release = { distance, velocity -> finishSheetDrag(bottomSheet, distance, velocity) },
+            drag = { distance ->
+                if (isCurrent() && pickerView.sheetGestureState == SheetGestureState.EXPANDED) {
+                    bottomSheetContentView?.translationY = distance
+                }
+            },
+            release = { distance, velocity -> finishSheetDrag(bottomSheet, pickerView, distance, velocity) },
             cancel = { resetSheetDrag(bottomSheet) }
         )
 
@@ -420,6 +430,7 @@ class EmojiSheetModule : Module() {
             keyboardHeight = if (visible) ime else 0
             updateSheetBounds()
             if (visible != wasVisible) {
+                updateGestureState(bottomSheet.behavior.state)
                 pickerView.setKeyboardDockedToSheet(visible)
                 if (!hidingKeyboardForDrag) {
                     settleAt(if (visible) BottomSheetBehavior.STATE_EXPANDED else initialState)
@@ -465,7 +476,7 @@ class EmojiSheetModule : Module() {
         }
         bottomSheet.window?.setDimAmount(backdropOpacity)
 
-        pickerView.setSheetExpanded(initialState == BottomSheetBehavior.STATE_EXPANDED)
+        updateGestureState(initialState)
         bottomSheet.behavior.apply {
             isFitToContents = fullHeightOnly
             if (!fullHeightOnly) this.halfExpandedRatio = halfExpandedRatio
@@ -482,11 +493,7 @@ class EmojiSheetModule : Module() {
                         dismissKeyboardForDrag()
                     }
                     updateSheetBounds()
-                    pickerView.setSheetExpanded(newState == BottomSheetBehavior.STATE_EXPANDED)
-                    pickerView.setSheetExpansionInProgress(
-                        newState == BottomSheetBehavior.STATE_DRAGGING ||
-                            newState == BottomSheetBehavior.STATE_SETTLING
-                    )
+                    updateGestureState(newState)
                 }
 
                 override fun onSlide(bottomSheet: View, slideOffset: Float) = updateSheetBounds()
@@ -527,13 +534,6 @@ class EmojiSheetModule : Module() {
         presentation.dismissPromises.forEach { it.resolve() }
     }
 
-    private fun updateSheetDrag(bottomSheet: BottomSheetDialog, distance: Float) {
-        if (currentPresentation?.dialog !== bottomSheet || isAnimatingClose) return
-        if (bottomSheet.behavior.state == BottomSheetBehavior.STATE_EXPANDED) {
-            bottomSheetContentView?.translationY = distance
-        }
-    }
-
     private fun resetSheetDrag(bottomSheet: BottomSheetDialog) {
         if (currentPresentation?.dialog !== bottomSheet || isAnimatingClose) return
         val sheetView = bottomSheetContentView ?: return
@@ -544,10 +544,15 @@ class EmojiSheetModule : Module() {
             .start()
     }
 
-    private fun finishSheetDrag(bottomSheet: BottomSheetDialog, distance: Float, velocityY: Float) {
+    private fun finishSheetDrag(
+        bottomSheet: BottomSheetDialog,
+        pickerView: EmojiSheetUIView,
+        distance: Float,
+        velocityY: Float
+    ) {
         if (currentPresentation?.dialog !== bottomSheet || isAnimatingClose) return
         val sheetView = bottomSheetContentView ?: return
-        if (bottomSheet.behavior.state != BottomSheetBehavior.STATE_EXPANDED ||
+        if (pickerView.sheetGestureState != SheetGestureState.EXPANDED ||
             (distance < sheetView.height * 0.42f && velocityY < 1400f)
         ) {
             resetSheetDrag(bottomSheet)
@@ -555,6 +560,7 @@ class EmojiSheetModule : Module() {
         }
 
         isAnimatingClose = true
+        pickerView.sheetGestureState = SheetGestureState.CLOSING
         bottomSheet.behavior.isDraggable = false
         sheetView.animate().cancel()
         sheetView.animate()

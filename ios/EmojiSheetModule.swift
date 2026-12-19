@@ -307,15 +307,9 @@ public class EmojiSheetModule: Module {
 
 // MARK: - Sheet VC
 
-private final class SheetViewController: UIViewController, UIGestureRecognizerDelegate {
+private final class SheetViewController: UIViewController, UIGestureRecognizerDelegate, EmojiSheetGestureDelegate {
     private enum Layout {
         static let backdropAlpha: CGFloat = 1
-        static let dismissTranslationThreshold: CGFloat = 120
-        static let dismissVelocityThreshold: CGFloat = 1200
-        static let expandTranslationThreshold: CGFloat = 72
-        static let collapseTranslationThreshold: CGFloat = 72
-        static let expandVelocityThreshold: CGFloat = -400
-        static let collapseVelocityThreshold: CGFloat = 700
         static let minimumMediumVisibleHeight: CGFloat = 360
         static let sheetCornerRadius: CGFloat = 16
         static let sheetTopInset: CGFloat = 8
@@ -325,10 +319,7 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
         static let fullHeightPanActivationZone: CGFloat = 40
     }
 
-    private enum Detent {
-        case medium
-        case large
-    }
+    private typealias Detent = EmojiSheetDetent
 
     private enum Drag {
         case handle(CGFloat)
@@ -436,11 +427,7 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
         embeddedView.onSearchFocusChanged = { [weak self] focused in
             self?.setSearchFocused(focused)
         }
-        if gestureEnabled {
-            embeddedView.onSheetGesture = { [weak self] gesture in
-                self?.handleGridGesture(gesture)
-            }
-        }
+        embeddedView.sheetGestureDelegate = self
 
         NSLayoutConstraint.activate([
             embeddedView.topAnchor.constraint(equalTo: contentContainerView.topAnchor),
@@ -552,7 +539,12 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
         }
     }
 
-    private func handleGridGesture(_ gesture: EmojiGridView.SheetGesture) {
+    var canPullSheet: Bool {
+        if case .handle = drag { return false }
+        return !isAnimatingDismissal && currentDetent.acceptsGridPull(gestureEnabled: gestureEnabled)
+    }
+
+    func handleGridGesture(_ gesture: EmojiGridDrag.Gesture) {
         guard !isAnimatingDismissal else { return }
         if case .handle = drag { return }
         switch gesture {
@@ -560,7 +552,6 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
             guard currentDetent != .large else { return }
             setDetent(.large, animated: true)
         case .pull(let distance):
-            guard currentDetent == .large else { return }
             if drag == nil {
                 sheetContainerView.layer.removeAllAnimations()
                 dismissKeyboardForSheetDrag()
@@ -595,6 +586,9 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
         let velocity = panGesture.velocity(in: sheetContainerView)
         guard abs(velocity.y) >= abs(velocity.x) else {
             return false
+        }
+        if !gestureEnabled {
+            return currentDetent == .medium && velocity.y < 0
         }
 
         if currentDetent == .large {
@@ -647,12 +641,11 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
         sheetContainerView.addSubview(grabberHitAreaView)
         grabberHitAreaView.addSubview(grabberView)
 
-        if gestureEnabled {
-            let panGesture = UIPanGestureRecognizer(target: self, action: #selector(handleSheetPan(_:)))
-            panGesture.delegate = self
-            sheetContainerView.addGestureRecognizer(panGesture)
-            panGestureRecognizer = panGesture
-        }
+        let panGesture = UIPanGestureRecognizer(target: self, action: #selector(handleSheetPan(_:)))
+        panGesture.delegate = self
+        let panTarget = gestureEnabled ? sheetContainerView : grabberHitAreaView
+        panTarget.addGestureRecognizer(panGesture)
+        panGestureRecognizer = panGesture
 
         let sheetTopConstraint = sheetContainerView.topAnchor.constraint(
             equalTo: view.safeAreaLayoutGuide.topAnchor,
@@ -709,7 +702,8 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
     @objc private func handleSheetPan(_ gesture: UIPanGestureRecognizer) {
         guard !isAnimatingDismissal else { return }
         if case .grid = drag { return }
-        let deltaY = gesture.translation(in: view).y
+        let translationY = gesture.translation(in: view).y
+        let deltaY = gestureEnabled ? translationY : min(translationY, 0)
         let belowMedium = translation(for: currentDetent) + deltaY - translation(for: .medium)
 
         switch gesture.state {
@@ -727,30 +721,15 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
             setDetent(currentDetent, animated: true)
         case .ended:
             drag = nil
-            let velocityY = gesture.velocity(in: view).y
-            let shouldDismiss =
-                belowMedium > Layout.dismissTranslationThreshold ||
-                velocityY > Layout.dismissVelocityThreshold
-
-            if shouldDismiss {
-                requestDismiss()
+            if let target = currentDetent.target(
+                deltaY: deltaY,
+                velocityY: gesture.velocity(in: view).y,
+                separation: translation(for: .medium) - translation(for: .large),
+                gestureEnabled: gestureEnabled
+            ) {
+                setDetent(target, animated: true)
             } else {
-                let targetDetent: Detent
-
-                switch currentDetent {
-                case .medium:
-                    let shouldExpand =
-                        deltaY <= -Layout.expandTranslationThreshold ||
-                        velocityY <= Layout.expandVelocityThreshold
-                    targetDetent = shouldExpand ? .large : .medium
-                case .large:
-                    let shouldCollapse =
-                        deltaY >= Layout.collapseTranslationThreshold ||
-                        velocityY >= Layout.collapseVelocityThreshold
-                    targetDetent = shouldCollapse ? .medium : .large
-                }
-
-                setDetent(targetDetent, animated: true)
+                requestDismiss()
             }
         default:
             break

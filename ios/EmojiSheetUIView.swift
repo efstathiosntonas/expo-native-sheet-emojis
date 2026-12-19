@@ -103,9 +103,9 @@ class EmojiSheetUIView: UIView,
         didSet { if let v = noResultsText { emptyStateLabel.text = v } }
     }
     var onSearchFocusChanged: ((Bool) -> Void)?
-    var onSheetGesture: ((EmojiGridView.SheetGesture) -> Void)? {
-        get { gridView.onSheetGesture }
-        set { gridView.onSheetGesture = newValue }
+    var sheetGestureDelegate: EmojiSheetGestureDelegate? {
+        get { gridView.sheetGestureDelegate }
+        set { gridView.sheetGestureDelegate = newValue }
     }
 
     // MARK: - Configurable Properties
