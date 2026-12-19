@@ -108,10 +108,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         set(value) {
             if (field == value) return
             field = value
-            if (!value) {
-                searchBar.clearFocus()
-                searchBar.clearSearch()
-            }
+            if (!value) searchBar.reset()
         }
     var showRecents: Boolean = true
     var enableSkinTones: Boolean = true

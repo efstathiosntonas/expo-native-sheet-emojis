@@ -12,6 +12,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -146,6 +147,16 @@ class EmojiSearchBar(
         // The text watcher may have just scheduled a debounce for this same reset.
         handler.removeCallbacks(submitSearch)
         onSearchChanged("")
+    }
+
+    fun reset() {
+        // Removing the editor does not automatically close the IME on Android.
+        if (editText.hasFocus()) {
+            context.getSystemService(InputMethodManager::class.java)
+                ?.hideSoftInputFromWindow(editText.windowToken, 0)
+            editText.clearFocus()
+        }
+        clearSearch()
     }
 
     override fun onDetachedFromWindow() {
