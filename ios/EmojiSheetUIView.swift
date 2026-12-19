@@ -114,6 +114,8 @@ class EmojiSheetUIView: UIView,
         }
     }
 
+    var onThemeChanged: ((EmojiSheetTheme) -> Void)?
+    private var systemStyle: UIUserInterfaceStyle?
     private var currentTheme: EmojiSheetTheme = .light
     private var allSections: [EmojiSection] = []
     private var itemsByID: [String: EmojiItem] = [:]
@@ -146,6 +148,11 @@ class EmojiSheetUIView: UIView,
         self.isModal = isModal
         super.init(frame: frame)
         setupViews()
+        if #available(iOS 17.0, *) {
+            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: EmojiSheetUIView, _: UITraitCollection) in
+                view.refreshSystemTheme()
+            }
+        }
         if !isModal { registerKeyboardNotifications() }
     }
 
@@ -164,6 +171,7 @@ class EmojiSheetUIView: UIView,
         if window == nil {
             Self.mountedPickers.remove(self)
         } else {
+            refreshSystemTheme()
             Self.mountedPickers.add(self)
             if !allSections.isEmpty {
                 refreshRecents()
@@ -252,9 +260,7 @@ class EmojiSheetUIView: UIView,
             shadowWrapper.layer.shadowOffset = CGSize(width: 0, height: 2)
             addSubview(shadowWrapper)
 
-            let isLight = currentTheme.backgroundColor.perceivedBrightness > 0.5
-            let blurEffect = UIBlurEffect(style: isLight ? .systemThinMaterial : .systemThinMaterialDark)
-            let blurView = UIVisualEffectView(effect: blurEffect)
+            let blurView = UIVisualEffectView(effect: bottomBarBlurEffect)
             blurView.translatesAutoresizingMaskIntoConstraints = false
             blurView.clipsToBounds = true
             blurView.layer.cornerRadius = LayoutConstants.floatingBarCornerRadius
@@ -733,12 +739,31 @@ class EmojiSheetUIView: UIView,
 
     // MARK: - Theme
 
+    private var bottomBarBlurEffect: UIBlurEffect {
+        let isLight = currentTheme.backgroundColor.perceivedBrightness > 0.5
+        return UIBlurEffect(style: isLight ? .systemThinMaterialLight : .systemThinMaterialDark)
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if #available(iOS 17.0, *) { return }
+        refreshSystemTheme()
+    }
+
+    private func refreshSystemTheme() {
+        guard let systemStyle, systemStyle != traitCollection.userInterfaceStyle else { return }
+        updateTheme("system")
+    }
+
     func updateTheme(_ theme: String) {
-        currentTheme = theme == "dark" ? .dark : .light
+        let style = traitCollection.userInterfaceStyle
+        systemStyle = theme == "system" ? style : nil
+        currentTheme = .named(theme, interfaceStyle: style)
         applyCurrentTheme()
     }
 
     func applyCustomTheme(_ theme: EmojiSheetTheme) {
+        systemStyle = nil
         currentTheme = theme
         applyCurrentTheme()
     }
@@ -747,8 +772,10 @@ class EmojiSheetUIView: UIView,
         backgroundColor = currentTheme.backgroundColor
         searchBar.applyTheme(currentTheme)
         categoryStrip.applyTheme(currentTheme)
+        bottomBarBlurView?.effect = bottomBarBlurEffect
         gridView.applyTheme(currentTheme)
         emptyStateLabel.textColor = currentTheme.textSecondaryColor
+        onThemeChanged?(currentTheme)
     }
 
     // MARK: - EmojiSearchBarDelegate

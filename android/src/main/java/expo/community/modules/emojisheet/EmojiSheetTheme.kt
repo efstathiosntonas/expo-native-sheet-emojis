@@ -1,5 +1,7 @@
 package expo.community.modules.emojisheet
 
+import android.content.res.Configuration
+
 data class EmojiSheetTheme(
     val backgroundColor: Int,
     val searchBarBackgroundColor: Int,
@@ -14,7 +16,8 @@ data class EmojiSheetTheme(
     val categoryBarBackgroundColor: Int,
     val searchTextColor: Int? = null,
     val placeholderTextColor: Int? = null,
-    val selectionColor: Int? = null
+    val selectionColor: Int? = null,
+    val defaultBackdropOpacity: Float = 0.22f
 ) {
     companion object {
         val dark = create(
@@ -25,7 +28,8 @@ data class EmojiSheetTheme(
             dividerColor = 0x26FFFFFF.toInt(),
             accentColor = 0xFFEA4578.toInt(),
             categoryIconColor = 0x80FFFFFF.toInt(),
-            handleColor = 0x66FFFFFF.toInt()
+            handleColor = 0x66FFFFFF.toInt(),
+            defaultBackdropOpacity = 0.4f
         )
 
         val light = create(
@@ -35,12 +39,14 @@ data class EmojiSheetTheme(
             textSecondaryColor = 0x80000000.toInt(),
             dividerColor = 0xFFE0E0E0.toInt(),
             accentColor = 0xFFEA4578.toInt(),
-            categoryIconColor = 0x66000000.toInt(),
+            categoryIconColor = 0x80000000.toInt(),
             handleColor = 0x33000000.toInt()
         )
 
-        fun fromName(name: String): EmojiSheetTheme =
-            if (name == "dark") dark else light
+        fun fromName(name: String, uiMode: Int = Configuration.UI_MODE_NIGHT_UNDEFINED): EmojiSheetTheme {
+            val night = uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+            return if (name == "dark" || (name == "system" && night)) dark else light
+        }
 
         fun create(
             backgroundColor: Int,
@@ -56,7 +62,8 @@ data class EmojiSheetTheme(
             categoryBarBackgroundColor: Int = backgroundColor,
             searchTextColor: Int? = null,
             placeholderTextColor: Int? = null,
-            selectionColor: Int? = null
+            selectionColor: Int? = null,
+            defaultBackdropOpacity: Float = 0.22f
         ): EmojiSheetTheme = EmojiSheetTheme(
             backgroundColor = backgroundColor,
             searchBarBackgroundColor = searchBarBackgroundColor,
@@ -71,7 +78,8 @@ data class EmojiSheetTheme(
             categoryBarBackgroundColor = categoryBarBackgroundColor,
             searchTextColor = searchTextColor,
             placeholderTextColor = placeholderTextColor,
-            selectionColor = selectionColor
+            selectionColor = selectionColor,
+            defaultBackdropOpacity = defaultBackdropOpacity
         )
     }
 }
