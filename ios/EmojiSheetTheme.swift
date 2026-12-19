@@ -14,7 +14,7 @@ extension UIColor {
     }
 }
 
-struct EmojiSheetTheme {
+struct EmojiSheetTheme: Equatable {
     let backgroundColor: UIColor
     let searchBarBackgroundColor: UIColor
     let textColor: UIColor
@@ -65,6 +65,10 @@ struct EmojiSheetTheme {
         self.defaultBackdropOpacity = defaultBackdropOpacity
     }
 
+    static func named(_ name: String, interfaceStyle: UIUserInterfaceStyle) -> EmojiSheetTheme {
+        name == "dark" || (name == "system" && interfaceStyle == .dark) ? .dark : .light
+    }
+
     static let dark = EmojiSheetTheme(
         backgroundColor: UIColor(red: 0.1, green: 0.1, blue: 0.18, alpha: 1),
         searchBarBackgroundColor: UIColor(red: 0.16, green: 0.18, blue: 0.22, alpha: 1),
@@ -87,7 +91,7 @@ struct EmojiSheetTheme {
         textSecondaryColor: UIColor(white: 0, alpha: 0.5),
         dividerColor: UIColor(red: 0.878, green: 0.878, blue: 0.878, alpha: 1),
         accentColor: UIColor(red: 0.918, green: 0.271, blue: 0.471, alpha: 1),
-        categoryIconColor: UIColor(white: 0, alpha: 0.4),
+        categoryIconColor: UIColor(white: 0, alpha: 0.5),
         categoryActiveIconColor: UIColor(red: 0.918, green: 0.271, blue: 0.471, alpha: 1),
         categoryActiveBackgroundColor: UIColor(red: 0.878, green: 0.878, blue: 0.878, alpha: 1),
         handleColor: UIColor(white: 0.72, alpha: 1),

@@ -766,8 +766,9 @@ class EmojiSheetUIView: UIView,
     }
 
     func updateTheme(_ theme: String) {
-        systemStyle = theme == "system" ? traitCollection.userInterfaceStyle : nil
-        currentTheme = theme == "dark" || systemStyle == .dark ? .dark : .light
+        let style = traitCollection.userInterfaceStyle
+        systemStyle = theme == "system" ? style : nil
+        currentTheme = .named(theme, interfaceStyle: style)
         applyCurrentTheme()
     }
 

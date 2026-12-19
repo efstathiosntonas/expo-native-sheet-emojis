@@ -39,7 +39,7 @@ data class EmojiSheetTheme(
             textSecondaryColor = 0x80000000.toInt(),
             dividerColor = 0xFFE0E0E0.toInt(),
             accentColor = 0xFFEA4578.toInt(),
-            categoryIconColor = 0x66000000.toInt(),
+            categoryIconColor = 0x80000000.toInt(),
             handleColor = 0x33000000.toInt()
         )
 

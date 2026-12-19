@@ -642,12 +642,16 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     }
 
     private fun applyTheme(theme: EmojiSheetTheme) {
-        currentTheme = theme
+        // The adapter starts with the light palette, but modal chrome still needs its initial callback.
+        if (theme != currentTheme) {
+            tonePopup?.dismiss()
+            currentTheme = theme
+            gridAdapter.updateTheme(theme)
+        }
         setBackgroundColor(theme.backgroundColor)
         searchBar.applyTheme(theme)
         categoryStrip.applyTheme(theme)
         (bottomPillContainer?.background as? GradientDrawable)?.setColor(theme.categoryBarBackgroundColor)
-        gridAdapter.updateTheme(theme)
         recyclerView.setBackgroundColor(theme.backgroundColor)
         stickyHeaderDecoration.backgroundColor = theme.backgroundColor
         stickyHeaderDecoration.invalidateCache()

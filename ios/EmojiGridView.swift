@@ -198,8 +198,10 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
     }
 
     func applyTheme(_ theme: EmojiSheetTheme) {
-        currentTheme = theme
         collectionView.indicatorStyle = indicatorStyle(for: theme)
+        guard theme != currentTheme else { return }
+        dismissSkinTonePicker()
+        currentTheme = theme
         collectionView.reloadData()
     }
 
