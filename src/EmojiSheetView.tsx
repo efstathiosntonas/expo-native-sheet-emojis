@@ -1,12 +1,8 @@
 import { requireNativeView } from 'expo';
-import type * as React from 'react';
-import type {
-  EmojiSheetNativeViewProps,
-  EmojiSheetViewProps,
-} from './EmojiSheetModule.types';
+import * as React from 'react';
+import type { EmojiSheetNativeViewProps, EmojiSheetViewProps } from './EmojiSheetModule.types';
 
-const NativeView: React.ComponentType<EmojiSheetNativeViewProps> =
-  requireNativeView('EmojiSheet');
+const NativeView: React.ComponentType<EmojiSheetNativeViewProps> = requireNativeView('EmojiSheet');
 
 export default function EmojiSheetView({
   onEmojiSelected,
@@ -27,6 +23,32 @@ export default function EmojiSheetView({
   excludeEmojis,
   ...rest
 }: EmojiSheetViewProps) {
+  const dismissed = React.useRef(false);
+  const latestDismiss = React.useRef(onDismiss);
+  const mounted = React.useRef(false);
+
+  React.useLayoutEffect(() => {
+    latestDismiss.current = onDismiss;
+  }, [onDismiss]);
+
+  const notifyDismiss = React.useCallback(() => {
+    if (dismissed.current) return;
+    dismissed.current = true;
+    latestDismiss.current?.();
+  }, []);
+
+  React.useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      // Fabric can remove the native event target before the deferred detach
+      // event arrives. Ignore a synchronous Strict Mode remount.
+      queueMicrotask(() => {
+        if (!mounted.current) notifyDismiss();
+      });
+    };
+  }, [notifyDismiss]);
+
   return (
     <NativeView
       {...rest}
@@ -48,8 +70,11 @@ export default function EmojiSheetView({
       onEmojiSelected={({ nativeEvent }) => {
         onEmojiSelected(nativeEvent.emoji, nativeEvent.name, nativeEvent.id);
       }}
-      onDismiss={onDismiss ? () => onDismiss() : undefined}
-      onOpen={onOpen ? () => onOpen() : undefined}
+      onDismiss={notifyDismiss}
+      onOpen={() => {
+        dismissed.current = false;
+        onOpen?.();
+      }}
     />
   );
 }

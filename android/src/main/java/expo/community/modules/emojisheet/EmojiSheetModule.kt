@@ -17,15 +17,33 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import expo.modules.kotlin.Promise
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
 class EmojiSheetModule : Module() {
-    private var dialog: BottomSheetDialog? = null
-    private var currentPromise: Promise? = null
+    private inner class Presentation(
+        val dialog: BottomSheetDialog,
+        val lifecycle: Lifecycle,
+        val promise: Promise
+    ) : DefaultLifecycleObserver {
+        val dismissPromises = mutableListOf<Promise>()
+        var result: Bundle? = null
+        var opened = false
+
+        override fun onDestroy(owner: LifecycleOwner) {
+            dismissSheet(dialog)
+            finishDismissal(this)
+        }
+    }
+
+    private var currentPresentation: Presentation? = null
     private var bottomSheetContentView: View? = null
     private var isAnimatingClose = false
 
@@ -41,21 +59,18 @@ class EmojiSheetModule : Module() {
             }
 
             AsyncFunction("present") { options: Map<String, Any>, promise: Promise ->
-                val activity = appContext.currentActivity
-                if (activity == null) {
-                    promise.resolve(Bundle().apply { putBoolean("cancelled", true) })
-                    return@AsyncFunction
-                }
-                activity.runOnUiThread {
-                    presentSheet(options, promise)
-                }
-            }
+                presentSheet(options, promise)
+            }.runOnQueue(Queues.MAIN)
 
-            AsyncFunction("dismiss") {
-                appContext.currentActivity?.runOnUiThread {
-                    dismissSheet(cancelled = true)
+            AsyncFunction("dismiss") { promise: Promise ->
+                val presentation = currentPresentation
+                if (presentation == null) {
+                    promise.resolve()
+                } else {
+                    presentation.dismissPromises.add(promise)
+                    dismissSheet(presentation.dialog)
                 }
-            }
+            }.runOnQueue(Queues.MAIN)
 
             AsyncFunction("clearRecents") {
                 appContext.reactContext
@@ -126,11 +141,20 @@ class EmojiSheetModule : Module() {
         }
 
     private fun presentSheet(options: Map<String, Any>, promise: Promise) {
-        val activity = appContext.currentActivity ?: return
-        // Single-flight guard (mirrors iOS): ignore a second present() while a sheet
-        // is already open so the first promise is never orphaned and dialogs cannot stack.
-        if (currentPromise != null || dialog != null) {
-            promise.resolve(Bundle().apply { putBoolean("cancelled", true) })
+        // Dialog removes its window synchronously but posts the dismiss listener.
+        currentPresentation?.let { previous ->
+            if (previous.dialog.isShowing) {
+                promise.resolve(cancelledResult())
+                return
+            }
+            finishDismissal(previous)
+        }
+        val activity = appContext.currentActivity
+        val lifecycle = (activity as? LifecycleOwner)?.lifecycle
+        if (activity == null || activity.isFinishing || activity.isDestroyed ||
+            lifecycle == null || lifecycle.currentState == Lifecycle.State.DESTROYED
+        ) {
+            promise.resolve(cancelledResult())
             return
         }
         val themeString = options["theme"] as? String ?: "light"
@@ -207,6 +231,10 @@ class EmojiSheetModule : Module() {
             }
         }
 
+        val presentation = Presentation(bottomSheet, lifecycle, promise)
+        val presentationId = options["presentationId"] as? String
+        fun isCurrent() = currentPresentation === presentation && presentation.result == null
+
         val pickerView = EmojiSheetUIView(activity)
         // Apply configurable properties
         pickerView.columns = columns
@@ -227,16 +255,14 @@ class EmojiSheetModule : Module() {
         pickerView.applyConfiguration()
 
         pickerView.onEmojiSelected = { data ->
-            currentPromise?.resolve(Bundle().apply {
+            dismissSheet(bottomSheet, Bundle().apply {
                 putString("emoji", data["emoji"] as? String ?: "")
                 putString("name", data["name"] as? String ?: "")
                 putString("id", data["id"] as? String ?: "")
             })
-            currentPromise = null
-            dialog?.dismiss()
-            dialog = null
         }
-        pickerView.onSearchFocused = { hasFocus ->
+        pickerView.onSearchFocused = focus@{ hasFocus ->
+            if (!isCurrent()) return@focus
             if (hasFocus) {
                 pickerView.setSheetExpansionInProgress(true)
                 bottomSheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
@@ -244,17 +270,20 @@ class EmojiSheetModule : Module() {
                 bottomSheet.behavior.state = BottomSheetBehavior.STATE_HALF_EXPANDED
             }
         }
-        pickerView.onScrollIntentUp = {
+        pickerView.onScrollIntentUp = scroll@{
+            if (!isCurrent()) return@scroll
             if (bottomSheet.behavior.state != BottomSheetBehavior.STATE_EXPANDED) {
                 pickerView.setSheetExpansionInProgress(true)
                 bottomSheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
             }
         }
-        pickerView.onPullDownAtTopDrag = { distance ->
+        pickerView.onPullDownAtTopDrag = drag@{ distance ->
+            if (!isCurrent()) return@drag
             dismissKeyboard()
             updateSheetDrag(bottomSheet, distance)
         }
-        pickerView.onPullDownAtTopRelease = { distance, velocity ->
+        pickerView.onPullDownAtTopRelease = release@{ distance, velocity ->
+            if (!isCurrent()) return@release
             finishSheetDrag(bottomSheet, distance, velocity)
         }
 
@@ -280,7 +309,7 @@ class EmojiSheetModule : Module() {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             isClickable = true
             isFocusable = true
-            setOnClickListener { dismissSheet(cancelled = true) }
+            setOnClickListener { dismissSheet(bottomSheet) }
             ViewCompat.setAccessibilityDelegate(this, object : AccessibilityDelegateCompat() {
                 override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
                     super.onInitializeAccessibilityNodeInfo(host, info)
@@ -322,7 +351,8 @@ class EmojiSheetModule : Module() {
         bottomSheet.setContentView(container)
 
         var wasKeyboardVisible = false
-        val applyDialogInsets: (WindowInsetsCompat) -> Unit = { insets ->
+        val applyDialogInsets: (WindowInsetsCompat) -> Unit = applyInsets@{ insets ->
+            if (!isCurrent()) return@applyInsets
             val imeInsets = insets.getInsets(WindowInsetsCompat.Type.ime())
             val systemBarInsets = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             val navigationInsets = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
@@ -360,6 +390,12 @@ class EmojiSheetModule : Module() {
 
         // Strip ALL backgrounds from BottomSheet internals
         bottomSheet.setOnShowListener { dlg ->
+            if (!isCurrent() || presentation.opened || !bottomSheet.isShowing) return@setOnShowListener
+            if (activity.isFinishing || activity.isDestroyed || activity !== appContext.currentActivity) {
+                dismissSheet(bottomSheet)
+                return@setOnShowListener
+            }
+            presentation.opened = true
             val d = dlg as BottomSheetDialog
             val bottomSheetInternal = d.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
             bottomSheetContentView = bottomSheetInternal
@@ -381,7 +417,9 @@ class EmojiSheetModule : Module() {
             ViewCompat.requestApplyInsets(container)
             bottomSheetInternal?.let { ViewCompat.requestApplyInsets(it) }
             pickerView.loadDataAsync()
-            sendEvent("onSheetOpened", android.os.Bundle())
+            sendEvent("onSheetOpened", Bundle().apply {
+                if (presentationId != null) putString("presentationId", presentationId)
+            })
         }
 
         bottomSheet.window?.let { window ->
@@ -401,6 +439,7 @@ class EmojiSheetModule : Module() {
             isDraggable = gestureEnabled
             addBottomSheetCallback(object : BottomSheetBehavior.BottomSheetCallback() {
                 override fun onStateChanged(bottomSheet: View, newState: Int) {
+                    if (!isCurrent()) return
                     if (newState == BottomSheetBehavior.STATE_DRAGGING) {
                         dismissKeyboard()
                     }
@@ -415,30 +454,38 @@ class EmojiSheetModule : Module() {
             })
         }
 
-        bottomSheet.setOnDismissListener {
-            bottomSheetContentView = null
-            isAnimatingClose = false
-            currentPromise?.resolve(Bundle().apply { putBoolean("cancelled", true) })
-            currentPromise = null
-            dialog = null
-        }
-
-        currentPromise = promise
-        dialog = bottomSheet
-        bottomSheet.show()
-    }
-
-    private fun dismissSheet(cancelled: Boolean) {
-        if (isAnimatingClose) {
+        bottomSheet.setOnDismissListener { finishDismissal(presentation) }
+        currentPresentation = presentation
+        try {
+            bottomSheet.show()
+        } catch (error: RuntimeException) {
+            currentPresentation = null
+            if (error !is WindowManager.BadTokenException && error !is WindowManager.InvalidDisplayException) {
+                throw error
+            }
+            promise.resolve(cancelledResult())
             return
         }
-        if (cancelled) {
-            currentPromise?.resolve(Bundle().apply { putBoolean("cancelled", true) })
-            currentPromise = null
-        }
+        lifecycle.addObserver(presentation)
+    }
+
+    private fun cancelledResult() = Bundle().apply { putBoolean("cancelled", true) }
+
+    private fun dismissSheet(dialog: BottomSheetDialog, result: Bundle = cancelledResult()) {
+        val presentation = currentPresentation ?: return
+        if (presentation.dialog !== dialog || presentation.result != null || !dialog.isShowing) return
+        presentation.result = result
+        dialog.dismiss()
+    }
+
+    private fun finishDismissal(presentation: Presentation) {
+        if (currentPresentation !== presentation) return
+        currentPresentation = null
+        presentation.lifecycle.removeObserver(presentation)
         bottomSheetContentView = null
-        dialog?.dismiss()
-        dialog = null
+        isAnimatingClose = false
+        presentation.promise.resolve(presentation.result ?: cancelledResult())
+        presentation.dismissPromises.forEach { it.resolve() }
     }
 
     private fun dismissKeyboard() {
@@ -446,7 +493,7 @@ class EmojiSheetModule : Module() {
         val focusedView = activity.currentFocus
         val tokenView = focusedView
             ?: bottomSheetContentView
-            ?: dialog?.window?.decorView
+            ?: currentPresentation?.dialog?.window?.decorView
             ?: return
         val inputMethodManager = tokenView.context
             .getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? InputMethodManager
@@ -516,7 +563,7 @@ class EmojiSheetModule : Module() {
         val sheetView = bottomSheetContentView
             ?: bottomSheet.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
             ?: run {
-                dismissSheet(cancelled = true)
+                dismissSheet(bottomSheet)
                 return
             }
 
@@ -547,7 +594,7 @@ class EmojiSheetModule : Module() {
             ?: bottomSheet.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
 
         if (sheetView == null) {
-            dismissSheet(cancelled = true)
+            dismissSheet(bottomSheet)
             return
         }
 
@@ -558,8 +605,10 @@ class EmojiSheetModule : Module() {
             .setDuration(220)
             .setInterpolator(AccelerateDecelerateInterpolator())
             .withEndAction {
-                isAnimatingClose = false
-                dismissSheet(cancelled = true)
+                if (currentPresentation?.dialog === bottomSheet) {
+                    isAnimatingClose = false
+                    dismissSheet(bottomSheet)
+                }
             }
             .start()
     }

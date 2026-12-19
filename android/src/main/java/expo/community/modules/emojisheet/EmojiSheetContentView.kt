@@ -35,7 +35,7 @@ class EmojiSheetContentView(
     // reattach on the same or next loop. Defer the dismiss one loop and skip it if
     // the view came back, so onDismiss fires only when the view stays detached.
     private val emitDismissIfStillDetached = Runnable {
-        if (!isAttachedToWindow) {
+        if (hasOpened && !isAttachedToWindow) {
             hasOpened = false
             onDismiss(mapOf<String, Any>())
         }

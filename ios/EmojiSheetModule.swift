@@ -2,9 +2,22 @@ import ExpoModulesCore
 import UIKit
 
 public class EmojiSheetModule: Module {
-    private var overlayWindow: UIWindow?
-    private var currentPromise: Promise?
-    private weak var sheetViewController: SheetViewController?
+    private final class Presentation {
+        let window: UIWindow
+        let controller: SheetViewController
+        let promise: Promise
+        weak var previousKeyWindow: UIWindow?
+        var dismissPromises: [Promise] = []
+
+        init(window: UIWindow, controller: SheetViewController, promise: Promise) {
+            self.window = window
+            self.controller = controller
+            self.promise = promise
+            self.previousKeyWindow = window.windowScene?.keyWindow
+        }
+    }
+
+    private var currentPresentation: Presentation?
 
     public func definition() -> ModuleDefinition {
         Name("EmojiSheet")
@@ -20,8 +33,13 @@ public class EmojiSheetModule: Module {
         }
         .runOnQueue(DispatchQueue.main)
 
-        AsyncFunction("dismiss") {
-            self.dismissSheet(cancelled: true)
+        AsyncFunction("dismiss") { (promise: Promise) in
+            guard let presentation = self.currentPresentation else {
+                promise.resolve()
+                return
+            }
+            presentation.dismissPromises.append(promise)
+            self.dismissSheet(presentation)
         }
         .runOnQueue(DispatchQueue.main)
 
@@ -96,18 +114,10 @@ public class EmojiSheetModule: Module {
     // MARK: - Presentation via dedicated UIWindow
 
     private func presentSheet(options: [String: Any], promise: Promise) {
-        guard currentPromise == nil, sheetViewController == nil else {
-            promise.resolve(["cancelled": true])
-            return
-        }
-
-        if overlayWindow != nil {
-            tearDownWindow()
-        }
-
-        guard let windowScene = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive })
+        guard currentPresentation == nil,
+              let presenter = appContext?.utilities?.currentViewController(),
+              let windowScene = presenter.viewIfLoaded?.window?.windowScene,
+              windowScene.activationState == .foregroundActive
         else {
             promise.resolve(["cancelled": true])
             return
@@ -206,11 +216,6 @@ public class EmojiSheetModule: Module {
         pickerView.categoryNames = categoryNames
         pickerView.excludeEmojis = excludeEmojis
         pickerView.applyCustomTheme(customTheme)
-        pickerView.onEmojiSelected = { [weak self] data in
-            self?.currentPromise?.resolve(data)
-            self?.currentPromise = nil
-            self?.dismissSheet(cancelled: false)
-        }
 
         let sheetVC = SheetViewController(
             backdropColor: backdropColor,
@@ -223,20 +228,22 @@ public class EmojiSheetModule: Module {
         sheetVC.largeDetentRatio = largeRatio
         sheetVC.gestureEnabled = gestureEnabled
         sheetVC.embedPickerView(pickerView)
-        sheetVC.onAppear = { [weak self] in
-            self?.sendEvent("onSheetOpened", [:])
-        }
-        sheetVC.onDismiss = { [weak self] in
-            if let promise = self?.currentPromise {
-                promise.resolve(["cancelled": true])
-                self?.currentPromise = nil
-            }
-            self?.tearDownWindow()
-        }
+        let presentation = Presentation(window: window, controller: sheetVC, promise: promise)
+        currentPresentation = presentation
+        let presentationId = options["presentationId"] as? String
 
-        self.currentPromise = promise
-        self.overlayWindow = window
-        self.sheetViewController = sheetVC
+        pickerView.onEmojiSelected = { [weak self, weak presentation] data in
+            guard let presentation else { return }
+            self?.dismissSheet(presentation, result: data)
+        }
+        sheetVC.onAppear = { [weak self, weak presentation] in
+            guard let self, let presentation, self.currentPresentation === presentation else { return }
+            self.sendEvent("onSheetOpened", presentationId.map { ["presentationId": $0] } ?? [:])
+        }
+        sheetVC.onRequestDismiss = { [weak self, weak presentation] in
+            guard let presentation else { return }
+            self?.dismissSheet(presentation)
+        }
 
         window.rootViewController = sheetVC
         window.makeKeyAndVisible()
@@ -246,39 +253,33 @@ public class EmojiSheetModule: Module {
         if EmojiSheetUIView.hasCachedData {
             pickerView.loadDataAsync()
         } else {
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [weak self, weak presentation] in
+                guard let presentation, self?.currentPresentation === presentation else { return }
                 pickerView.loadDataAsync()
             }
         }
     }
 
-    private func dismissSheet(cancelled: Bool) {
-        if cancelled, let promise = currentPromise {
-            promise.resolve(["cancelled": true])
-            currentPromise = nil
-        }
-
-        if let sheetViewController {
-            sheetViewController.dismissSheet { [weak self] in
-                self?.tearDownWindow()
+    private func dismissSheet(_ presentation: Presentation, result: [String: Any] = ["cancelled": true]) {
+        guard currentPresentation === presentation else { return }
+        // Only the first close starts the animation. All dismiss callers wait for its completion.
+        presentation.controller.dismissSheet { [weak self, weak presentation] in
+            guard let self, let presentation, self.currentPresentation === presentation else { return }
+            let window = presentation.window
+            let wasKey = window.isKeyWindow
+            window.isHidden = true
+            window.rootViewController = nil
+            if wasKey, let scene = window.windowScene, scene.activationState == .foregroundActive,
+               let previous = presentation.previousKeyWindow, previous.windowScene === scene, !previous.isHidden {
+                previous.makeKey()
             }
-        } else {
-            tearDownWindow()
-        }
-    }
 
-    private func tearDownWindow() {
-        sheetViewController = nil
-        let overlay = overlayWindow
-        overlayWindow?.isHidden = true
-        overlayWindow?.rootViewController = nil
-        overlayWindow = nil
-        UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first { $0.activationState == .foregroundActive }?
-            .windows
-            .first { $0 !== overlay }?
-            .makeKeyAndVisible()
+            self.currentPresentation = nil
+            presentation.promise.resolve(result)
+            for promise in presentation.dismissPromises {
+                promise.resolve()
+            }
+        }
     }
 
     private func parseColor(_ hex: String?) -> UIColor? {
@@ -330,7 +331,7 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
     }
 
     var onAppear: (() -> Void)?
-    var onDismiss: (() -> Void)?
+    var onRequestDismiss: (() -> Void)?
     var mediumDetentRatio: CGFloat = 0.5
     var largeDetentRatio: CGFloat = 1.0
     var gestureEnabled: Bool = true
@@ -381,7 +382,7 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
 
-        guard !hasPresented else { return }
+        guard !hasPresented, !isAnimatingDismissal else { return }
         hasPresented = true
 
         UIView.animate(
@@ -393,8 +394,9 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
         ) {
             self.backdropView.alpha = Layout.backdropAlpha
             self.applyDetentLayout(self.currentDetent)
-        } completion: { [weak self] _ in
-            self?.onAppear?()
+        } completion: { [weak self] finished in
+            guard let self, finished, !self.isAnimatingDismissal else { return }
+            self.onAppear?()
         }
     }
 
@@ -713,9 +715,7 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
 
     private func requestDismiss() {
         guard !isAnimatingDismissal else { return }
-        dismissSheet { [weak self] in
-            self?.onDismiss?()
-        }
+        onRequestDismiss?()
     }
 
     @objc private func handleSheetPan(_ gesture: UIPanGestureRecognizer) {

@@ -1,5 +1,9 @@
 import { NativeModule, requireNativeModule } from 'expo';
-import type { EmojiSheetResult, EmojiSheetPresentOptions, EmojiSheetTheme } from './EmojiSheetModule.types';
+import type {
+  EmojiSheetResult,
+  EmojiSheetPresentOptions,
+  EmojiSheetTheme,
+} from './EmojiSheetModule.types';
 
 type NativeOptions = Record<string, unknown>;
 
@@ -23,16 +27,20 @@ function flattenOptions(options: EmojiSheetPresentOptions): NativeOptions {
       if (theme.placeholderTextColor) flat.placeholderTextColor = theme.placeholderTextColor;
       if (theme.selectionColor) flat.selectionColor = theme.selectionColor;
       if (theme.categoryIconColor) flat.categoryIconColor = theme.categoryIconColor;
-      if (theme.categoryActiveIconColor) flat.categoryActiveIconColor = theme.categoryActiveIconColor;
-      if (theme.categoryActiveBackgroundColor) flat.categoryActiveBackgroundColor = theme.categoryActiveBackgroundColor;
+      if (theme.categoryActiveIconColor)
+        flat.categoryActiveIconColor = theme.categoryActiveIconColor;
+      if (theme.categoryActiveBackgroundColor)
+        flat.categoryActiveBackgroundColor = theme.categoryActiveBackgroundColor;
       if (theme.handleColor) flat.handleColor = theme.handleColor;
-      if (theme.categoryBarBackgroundColor) flat.categoryBarBackgroundColor = theme.categoryBarBackgroundColor;
+      if (theme.categoryBarBackgroundColor)
+        flat.categoryBarBackgroundColor = theme.categoryBarBackgroundColor;
     }
   }
 
   // Translations
   if (options.translations) {
-    if (options.translations.searchPlaceholder) flat.searchPlaceholder = options.translations.searchPlaceholder;
+    if (options.translations.searchPlaceholder)
+      flat.searchPlaceholder = options.translations.searchPlaceholder;
     if (options.translations.noResultsText) flat.noResultsText = options.translations.noResultsText;
     if (options.translations.categoryNames) flat.categoryNames = options.translations.categoryNames;
   }
@@ -56,7 +64,11 @@ function flattenOptions(options: EmojiSheetPresentOptions): NativeOptions {
   return flat;
 }
 
-declare class EmojiSheetModuleType extends NativeModule<{ onSheetOpened: () => void }> {
+type SheetOpenedEvent = { presentationId?: string };
+
+declare class EmojiSheetModuleType extends NativeModule<{
+  onSheetOpened: (event: SheetOpenedEvent) => void;
+}> {
   present(options: NativeOptions): Promise<EmojiSheetResult>;
   dismiss(): Promise<void>;
   clearRecents(): Promise<void>;
@@ -65,24 +77,38 @@ declare class EmojiSheetModuleType extends NativeModule<{ onSheetOpened: () => v
 
 const NativeEmojiSheet = requireNativeModule<EmojiSheetModuleType>('EmojiSheet');
 
+let nextPresentationId = 0;
+// Older native builds emit an empty event. Only the first pending request can own it.
+let legacyPresentationId: string | undefined;
+
 export type { EmojiSheetResult };
 
 export default {
-  present(options: EmojiSheetPresentOptions = {}): Promise<EmojiSheetResult> {
+  async present(options: EmojiSheetPresentOptions = {}): Promise<EmojiSheetResult> {
+    const { onOpen } = options;
+    const presentationId = String(++nextPresentationId);
+    const nativeOptions = flattenOptions(options);
+    nativeOptions.presentationId = presentationId;
+    legacyPresentationId ??= presentationId;
     let subscription: ReturnType<typeof NativeEmojiSheet.addListener> | null = null;
 
-    if (options.onOpen) {
-      subscription = NativeEmojiSheet.addListener('onSheetOpened', () => {
-        options.onOpen!();
-        subscription?.remove();
-        subscription = null;
-      });
-    }
+    try {
+      if (onOpen) {
+        subscription = NativeEmojiSheet.addListener('onSheetOpened', (event) => {
+          if (!subscription || (event?.presentationId ?? legacyPresentationId) !== presentationId)
+            return;
+          subscription.remove();
+          subscription = null;
+          onOpen();
+        });
+      }
 
-    return NativeEmojiSheet.present(flattenOptions(options)).finally(() => {
+      return await NativeEmojiSheet.present(nativeOptions);
+    } finally {
+      if (legacyPresentationId === presentationId) legacyPresentationId = undefined;
       subscription?.remove();
       subscription = null;
-    });
+    }
   },
   dismiss(): Promise<void> {
     return NativeEmojiSheet.dismiss();
