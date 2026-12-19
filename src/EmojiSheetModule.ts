@@ -39,9 +39,10 @@ function flattenOptions(options: EmojiSheetPresentOptions): NativeOptions {
 
   // Translations
   if (options.translations) {
-    if (options.translations.searchPlaceholder)
+    if (options.translations.searchPlaceholder != null)
       flat.searchPlaceholder = options.translations.searchPlaceholder;
-    if (options.translations.noResultsText) flat.noResultsText = options.translations.noResultsText;
+    if (options.translations.noResultsText != null)
+      flat.noResultsText = options.translations.noResultsText;
     if (options.translations.categoryNames) flat.categoryNames = options.translations.categoryNames;
   }
 

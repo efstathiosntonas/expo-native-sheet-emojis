@@ -12,10 +12,14 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.core.view.AccessibilityDelegateCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 
 @SuppressLint("ViewConstructor")
 class EmojiSearchBar(
@@ -29,8 +33,11 @@ class EmojiSearchBar(
     private val clearButton: TextView
     private val background = GradientDrawable()
     private val handler = Handler(Looper.getMainLooper())
-    private var pendingRunnable: Runnable? = null
+    private val submitSearch = Runnable { onSearchChanged(query) }
     private var currentPlaceholderColor: Int = 0x80000000.toInt()
+
+    val query: String
+        get() = editText.text.toString().trim()
 
     init {
         val density = context.resources.displayMetrics.density
@@ -62,18 +69,31 @@ class EmojiSearchBar(
 
         editText = EditText(context).apply {
             setBackgroundColor(0x00000000)
-            hint = "Search emoji"
+            hint = EmojiLabels.DEFAULT_SEARCH_HINT
             setSingleLine(true)
             textDirection = View.TEXT_DIRECTION_LOCALE
             textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             imeOptions = EditorInfo.IME_ACTION_SEARCH
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            setPadding((4 * density).toInt(), 0, clearSize + clearMarginEnd, 0)
+            setPaddingRelative((4 * density).toInt(), 0, clearSize + clearMarginEnd, 0)
             val etLp = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
             etLp.marginStart = iconWidth
             layoutParams = etLp
         }
         addView(editText)
+
+        ViewCompat.setAccessibilityDelegate(editText, object : AccessibilityDelegateCompat() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                val fallback = EmojiLabels.searchHintFallback(editText.hint) ?: return
+                info.hintText = fallback
+                // Mirror EditText's empty state without overriding the user's query.
+                if (editText.text.isNullOrEmpty()) {
+                    info.text = fallback
+                    info.isShowingHintText = true
+                }
+            }
+        })
 
         // Add the clear button after the EditText so it stays on top and wins taps.
         clearButton = TextView(context).apply {
@@ -87,12 +107,7 @@ class EmojiSearchBar(
             }
             layoutParams = clearLp
             contentDescription = "Clear search"
-            setOnClickListener {
-                editText.setText("")
-                updateClearButtonVisibility()
-                pendingRunnable?.let { r -> handler.removeCallbacks(r) }
-                onSearchChanged("")
-            }
+            setOnClickListener { clearSearch() }
         }
         addView(clearButton)
 
@@ -105,12 +120,8 @@ class EmojiSearchBar(
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
                 updateClearButtonVisibility()
-                pendingRunnable?.let { handler.removeCallbacks(it) }
-                val runnable = Runnable {
-                    onSearchChanged(s?.toString()?.trim() ?: "")
-                }
-                pendingRunnable = runnable
-                handler.postDelayed(runnable, 500)
+                handler.removeCallbacks(submitSearch)
+                handler.postDelayed(submitSearch, 500)
             }
         })
     }
@@ -139,17 +150,29 @@ class EmojiSearchBar(
         }
     }
 
-    fun setHint(text: String) {
-        editText.hint = text
+    fun setHint(text: String?) {
+        editText.hint = text ?: EmojiLabels.DEFAULT_SEARCH_HINT
     }
 
     fun clearSearch() {
-        editText.setText("")
-        updateClearButtonVisibility()
+        editText.text.clear()
+        // The text watcher may have just scheduled a debounce for this same reset.
+        handler.removeCallbacks(submitSearch)
+        onSearchChanged("")
+    }
+
+    fun reset() {
+        // Removing the editor does not automatically close the IME on Android.
+        if (editText.hasFocus()) {
+            context.getSystemService(InputMethodManager::class.java)
+                ?.hideSoftInputFromWindow(editText.windowToken, 0)
+            editText.clearFocus()
+        }
+        clearSearch()
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        pendingRunnable?.let { handler.removeCallbacks(it) }
+        handler.removeCallbacks(submitSearch)
     }
 }

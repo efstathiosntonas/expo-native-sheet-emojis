@@ -36,7 +36,8 @@ object EmojiData {
         "activities" to "Activities",
         "objects" to "Objects",
         "symbols" to "Symbols",
-        "flags" to "Flags"
+        "flags" to "Flags",
+        "search_results" to "Search Results"
     )
 
 

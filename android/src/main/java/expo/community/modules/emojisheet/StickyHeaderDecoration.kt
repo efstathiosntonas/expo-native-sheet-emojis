@@ -14,32 +14,27 @@ class StickyHeaderDecoration(
     private var cachedHeaderPosition: Int = RecyclerView.NO_POSITION
     private var cachedHeaderView: View? = null
     private var cachedParentWidth: Int = 0
+    private val bounds = StickyHeaderBounds()
+
+    fun contains(y: Float): Boolean = bounds.contains(y)
 
     override fun onDrawOver(c: Canvas, parent: RecyclerView, state: RecyclerView.State) {
+        bounds.clear()
         val topChild = parent.getChildAt(0) ?: return
         val topPosition = parent.getChildAdapterPosition(topChild)
         if (topPosition == RecyclerView.NO_POSITION) return
 
-        val headerPosition = findHeaderPositionBefore(topPosition)
-        if (headerPosition == RecyclerView.NO_POSITION) return
-
+        val sections = adapter.getSectionPositions()
+        val index = adapter.getCategoryIndexForPosition(topPosition)
+        val headerPosition = sections.getOrNull(index) ?: return
         val headerView = getHeaderView(parent, headerPosition)
-
-        val nextHeaderPosition = findNextHeaderPosition(topPosition)
-        if (nextHeaderPosition != RecyclerView.NO_POSITION) {
-            val nextHeaderView = parent.findViewHolderForAdapterPosition(nextHeaderPosition)?.itemView
-            if (nextHeaderView != null && nextHeaderView.top < headerView.height) {
-                val offset = maxOf(0f, (nextHeaderView.top - headerView.height).toFloat())
-                c.save()
-                c.translate(0f, offset)
-                headerView.draw(c)
-                c.restore()
-                return
-            }
+        val nextTop = sections.getOrNull(index + 1)?.let {
+            parent.findViewHolderForAdapterPosition(it)?.itemView?.top
         }
+        val offset = bounds.update(headerView.height, nextTop)
 
         c.save()
-        c.translate(0f, 0f)
+        c.translate(0f, offset.toFloat())
         headerView.draw(c)
         c.restore()
     }
@@ -69,21 +64,6 @@ class StickyHeaderDecoration(
     fun invalidateCache() {
         cachedHeaderPosition = RecyclerView.NO_POSITION
         cachedHeaderView = null
-    }
-
-    private fun findHeaderPositionBefore(pos: Int): Int {
-        for (i in pos downTo 0) {
-            if (adapter.getItemViewType(i) == EmojiGridAdapter.VIEW_TYPE_HEADER) return i
-        }
-        return RecyclerView.NO_POSITION
-    }
-
-    private fun findNextHeaderPosition(pos: Int): Int {
-        val count = adapter.itemCount
-        for (i in (pos + 1) until count) {
-            if (adapter.getItemViewType(i) == EmojiGridAdapter.VIEW_TYPE_HEADER) return i
-        }
-        return RecyclerView.NO_POSITION
     }
 
     private fun fixLayoutSize(parent: ViewGroup, view: View) {

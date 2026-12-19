@@ -128,16 +128,19 @@ class EmojiSheetModule : Module() {
                     view.updateEnableAnimations(enable ?: false)
                 }
                 Prop("searchPlaceholder") { view: EmojiSheetContentView, text: String? ->
-                    if (text != null) view.updateSearchPlaceholder(text)
+                    view.updateSearchPlaceholder(text)
                 }
                 Prop("noResultsText") { view: EmojiSheetContentView, text: String? ->
-                    if (text != null) view.updateNoResultsText(text)
+                    view.updateNoResultsText(text)
                 }
                 Prop("categoryNames") { view: EmojiSheetContentView, names: Map<String, String>? ->
-                    if (names != null) view.updateCategoryNames(names)
+                    view.updateCategoryNames(names)
                 }
                 Prop("excludeEmojis") { view: EmojiSheetContentView, ids: List<String>? ->
                     view.updateExcludeEmojis(ids ?: emptyList())
+                }
+                OnViewDidUpdateProps { view: EmojiSheetContentView ->
+                    view.applyConfiguration()
                 }
                 Events("onEmojiSelected", "onDismiss", "onOpen")
             }

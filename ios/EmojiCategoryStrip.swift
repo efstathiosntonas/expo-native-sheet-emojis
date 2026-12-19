@@ -25,6 +25,7 @@ class EmojiCategoryStrip: UIView, UICollectionViewDataSource, UICollectionViewDe
     ]
 
     private var categoryKeys: [String] = []
+    private var categoryNames: [String: String] = [:]
 
     private var collectionView: UICollectionView!
     private let dividerLine = UIView()
@@ -69,9 +70,14 @@ class EmojiCategoryStrip: UIView, UICollectionViewDataSource, UICollectionViewDe
         ])
     }
 
-    func updateCategories(_ keys: [String]) {
+    func updateCategories(_ keys: [String], names: [String: String]? = nil) {
+        let names = names ?? categoryNames
+        guard isSearchActive || keys != categoryKeys || names != categoryNames || selectedIndex != 0 else { return }
         categoryKeys = keys
+        categoryNames = names
         selectedIndex = 0
+        isSearchActive = false
+        collectionView.allowsSelection = true
         reloadCategories()
     }
 
@@ -98,8 +104,11 @@ class EmojiCategoryStrip: UIView, UICollectionViewDataSource, UICollectionViewDe
         scrollToCategoryIfNeeded(at: index)
     }
 
-    func setSearchActive(_ active: Bool) {
-        isSearchActive = active
+    func beginSearch(names: [String: String]) {
+        guard !isSearchActive || names != categoryNames else { return }
+        categoryNames = names
+        isSearchActive = true
+        collectionView.allowsSelection = false
         reloadCategories()
     }
 
@@ -145,7 +154,8 @@ class EmojiCategoryStrip: UIView, UICollectionViewDataSource, UICollectionViewDe
             sfSymbol: sfSymbol,
             isSelected: isSelected,
             theme: currentTheme,
-            categoryKey: key
+            label: EmojiLabels.category(key, names: categoryNames),
+            isEnabled: !isSearchActive
         )
         return cell
     }
@@ -158,9 +168,8 @@ class EmojiCategoryStrip: UIView, UICollectionViewDataSource, UICollectionViewDe
     }
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
-        selectedIndex = indexPath.item
-        isSearchActive = false
-        reloadCategories()
+        guard !isSearchActive else { return }
+        selectCategory(at: indexPath.item)
         delegate?.categoryStrip(self, didSelectCategoryAt: indexPath.item)
     }
 }
@@ -199,27 +208,15 @@ private class CategoryCell: UICollectionViewCell {
         fatalError("init(coder:) has not been implemented")
     }
 
-    private static let categoryDisplayNames: [String: String] = [
-        "frequently_used": "Frequently Used",
-        "smileys_emotion": "Smileys & Emotion",
-        "people_body": "People & Body",
-        "animals_nature": "Animals & Nature",
-        "food_drink": "Food & Drink",
-        "travel_places": "Travel & Places",
-        "activities": "Activities",
-        "objects": "Objects",
-        "symbols": "Symbols",
-        "flags": "Flags",
-    ]
-
-    func configure(sfSymbol: String, isSelected: Bool, theme: EmojiSheetTheme, categoryKey: String) {
+    func configure(sfSymbol: String, isSelected: Bool, theme: EmojiSheetTheme, label: String, isEnabled: Bool) {
         let config = UIImage.SymbolConfiguration(pointSize: 20, weight: .medium)
         iconView.image = UIImage(systemName: sfSymbol, withConfiguration: config)
         iconView.tintColor = isSelected ? theme.categoryActiveIconColor : theme.categoryIconColor
         circleView.backgroundColor = isSelected ? theme.categoryActiveBackgroundColor : .clear
 
         isAccessibilityElement = true
-        accessibilityLabel = Self.categoryDisplayNames[categoryKey] ?? categoryKey.replacingOccurrences(of: "_", with: " ").capitalized
+        accessibilityLabel = label
         accessibilityTraits = isSelected ? [.button, .selected] : .button
+        if !isEnabled { accessibilityTraits.insert(.notEnabled) }
     }
 }

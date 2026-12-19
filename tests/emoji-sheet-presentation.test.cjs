@@ -34,6 +34,16 @@ function setup() {
   return { sheet: exports.default, events, calls, native, open };
 }
 
+test('empty translations override the native defaults', async () => {
+  const { sheet, native } = setup();
+  native.present = async (options) => {
+    assert.equal(options.searchPlaceholder, '');
+    assert.equal(options.noResultsText, '');
+    return { cancelled: true };
+  };
+  await sheet.present({ translations: { searchPlaceholder: '', noResultsText: '' } });
+});
+
 test('overlapping requests and late open events only notify the owning presentation', async () => {
   const { sheet, calls, events, open } = setup();
   const opened = [];

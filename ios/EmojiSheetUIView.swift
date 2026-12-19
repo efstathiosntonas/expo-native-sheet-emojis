@@ -17,64 +17,6 @@ private struct EmojiDataSnapshot: Sendable {
     let keywords: [String: [String]]
 }
 
-private actor EmojiDataCacheStorage {
-    private var cachedSnapshot: EmojiDataSnapshot?
-
-    func cached() -> EmojiDataSnapshot? { cachedSnapshot }
-
-    @discardableResult
-    func store(_ snapshot: EmojiDataSnapshot) -> EmojiDataSnapshot {
-        if let existing = cachedSnapshot { return existing }
-        cachedSnapshot = snapshot
-        return snapshot
-    }
-}
-
-private final class EmojiDataCache {
-    static let shared = EmojiDataCache()
-
-    private let storage = EmojiDataCacheStorage()
-    private let stateLock = NSLock()
-    private var hasCachedDataSnapshot = false
-
-    private init() {}
-
-    var hasCachedData: Bool {
-        stateLock.withLock { hasCachedDataSnapshot }
-    }
-
-    func warm(loader: @escaping @Sendable () -> EmojiDataSnapshot) {
-        guard !hasCachedData else { return }
-        Task.detached(priority: .utility) {
-            _ = await self.load(loader: loader)
-        }
-    }
-
-    func load(loader: @escaping @Sendable () -> EmojiDataSnapshot) async -> EmojiDataSnapshot {
-        if let snapshot = await storage.cached() {
-            stateLock.withLock { hasCachedDataSnapshot = true }
-            return snapshot
-        }
-        // Compute outside the actor on a non-cooperative thread to avoid blocking the Swift concurrency thread pool
-        let snapshot: EmojiDataSnapshot = await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .utility).async {
-                continuation.resume(returning: loader())
-            }
-        }
-        let result = await storage.store(snapshot)
-        stateLock.withLock { hasCachedDataSnapshot = true }
-        return result
-    }
-}
-
-private extension NSLock {
-    func withLock<T>(_ body: () -> T) -> T {
-        lock()
-        defer { unlock() }
-        return body()
-    }
-}
-
 // MARK: - EmojiSheetUIView
 
 class EmojiSheetUIView: UIView,
@@ -94,6 +36,7 @@ class EmojiSheetUIView: UIView,
         static let keyboardBottomSpacing: CGFloat = 16
     }
 
+    static let defaultNoResultsText = "No emojis found"
     weak var delegate: EmojiSheetUIViewDelegate?
     var onEmojiSelected: (([String: Any]) -> Void)?
     var searchPlaceholder: String? {
@@ -123,7 +66,14 @@ class EmojiSheetUIView: UIView,
         }
     }
     var showSearch: Bool = true {
-        didSet { if showSearch != oldValue { configureLayout() } }
+        didSet {
+            guard showSearch != oldValue else { return }
+            if !showSearch {
+                searchBar.reset()
+                if currentSearchText != nil { rebuildSections(searchText: nil) }
+            }
+            configureLayout()
+        }
     }
     var showRecents: Bool = true {
         didSet { if showRecents != oldValue { rebuildLoadedSections() } }
@@ -158,7 +108,6 @@ class EmojiSheetUIView: UIView,
 
     private var currentTheme: EmojiSheetTheme = .light
     private var allSections: [EmojiSection] = []
-    private var filteredSections: [EmojiSection] = []
     private var frequentlyUsedSection: EmojiSection?
     // Values are normalized once at load time so search scoring only compares strings.
     private var localizedKeywords: [String: [String]] = [:]
@@ -181,20 +130,6 @@ class EmojiSheetUIView: UIView,
     private var placementConstraints: [NSLayoutConstraint] = []
 
     private static let frequentlyUsedKey = "EmojiSheet_FrequentlyUsed"
-
-    private static let categoryDisplayNames: [String: String] = [
-        "smileys_emotion": "Smileys & Emotion",
-        "people_body": "People & Body",
-        "animals_nature": "Animals & Nature",
-        "food_drink": "Food & Drink",
-        "travel_places": "Travel & Places",
-        "activities": "Activities",
-        "objects": "Objects",
-        "symbols": "Symbols",
-        "flags": "Flags",
-        "frequently_used": "Frequently Used",
-        "search_results": "Search Results",
-    ]
 
     // MARK: - Init
 
@@ -222,7 +157,7 @@ class EmojiSheetUIView: UIView,
         gridView.translatesAutoresizingMaskIntoConstraints = false
 
         emptyStateLabel.translatesAutoresizingMaskIntoConstraints = false
-        emptyStateLabel.text = "No emojis found"
+        emptyStateLabel.text = Self.defaultNoResultsText
         emptyStateLabel.textAlignment = .center
         emptyStateLabel.font = .systemFont(ofSize: 16)
         emptyStateLabel.isHidden = true
@@ -294,7 +229,8 @@ class EmojiSheetUIView: UIView,
             shadowWrapper.layer.shadowOffset = CGSize(width: 0, height: 2)
             addSubview(shadowWrapper)
 
-            let blurEffect = UIBlurEffect(style: currentTheme.backgroundColor.isLight ? .systemThinMaterial : .systemThinMaterialDark)
+            let isLight = currentTheme.backgroundColor.perceivedBrightness > 0.5
+            let blurEffect = UIBlurEffect(style: isLight ? .systemThinMaterial : .systemThinMaterialDark)
             let blurView = UIVisualEffectView(effect: blurEffect)
             blurView.translatesAutoresizingMaskIntoConstraints = false
             blurView.clipsToBounds = true
@@ -421,16 +357,35 @@ class EmojiSheetUIView: UIView,
 
     // MARK: - Data Loading (cached across instances)
 
-    private static let dataCache = EmojiDataCache.shared
-    static var hasCachedData: Bool { dataCache.hasCachedData }
+    // Warmup and all pickers share a task. Cancelling one picker stops
+    // its UI update without cancelling the catalog read.
+    private static var cachedSnapshot: EmojiDataSnapshot?
+    private static var catalogTask: Task<EmojiDataSnapshot, Never>?
+    static var hasCachedData: Bool { cachedSnapshot != nil }
 
     static func warmCache() {
-        dataCache.warm {
-            EmojiDataSnapshot(
-                sections: parseEmojiJSON(),
-                keywords: loadAllKeywords()
-            )
+        Task { _ = await loadCatalog() }
+    }
+
+    private static func loadCatalog() async -> EmojiDataSnapshot {
+        if let cachedSnapshot { return cachedSnapshot }
+        if let catalogTask { return await catalogTask.value }
+
+        let task = Task<EmojiDataSnapshot, Never> {
+            await withCheckedContinuation { continuation in
+                DispatchQueue.global(qos: .utility).async {
+                    continuation.resume(returning: EmojiDataSnapshot(
+                        sections: parseEmojiJSON(),
+                        keywords: loadAllKeywords()
+                    ))
+                }
+            }
         }
+        catalogTask = task
+        let snapshot = await task.value
+        cachedSnapshot = snapshot
+        catalogTask = nil
+        return snapshot
     }
 
     nonisolated private static func loadAllKeywords() -> [String: [String]] {
@@ -486,20 +441,11 @@ class EmojiSheetUIView: UIView,
     func loadDataAsync() {
         loadTask?.cancel()
         loadTask = Task { [weak self] in
-            let snapshot = await Self.dataCache.load {
-                EmojiDataSnapshot(
-                    sections: Self.parseEmojiJSON(),
-                    keywords: Self.loadAllKeywords()
-                )
-            }
-
-            guard !Task.isCancelled else { return }
-            await MainActor.run {
-                guard let self, !Task.isCancelled else { return }
-                self.allSections = snapshot.sections
-                self.localizedKeywords = snapshot.keywords
-                self.rebuildSections(searchText: nil)
-            }
+            let snapshot = await Self.loadCatalog()
+            guard let self, !Task.isCancelled else { return }
+            self.allSections = snapshot.sections
+            self.localizedKeywords = snapshot.keywords
+            self.rebuildSections(searchText: self.currentSearchText)
         }
     }
 
@@ -536,15 +482,14 @@ class EmojiSheetUIView: UIView,
                 }
                 let emojiVersion = Double(v) ?? 0
                 guard emojiVersion <= maxVersion else { return nil }
+                let normalizedName = normalizeSearchText(name)
                 return EmojiItem(
                     emoji: emoji,
                     name: name,
-                    version: v,
                     toneEnabled: toneEnabled,
-                    keywords: keywords,
                     id: id,
-                    normalizedName: normalizeSearchText(name),
-                    normalizedNameVariants: normalizedSearchVariants(name),
+                    normalizedName: normalizedName,
+                    transliteratedName: transliteration(of: name, normalized: normalizedName),
                     normalizedKeywords: normalizedSearchKeywords(keywords)
                 )
             }
@@ -560,7 +505,7 @@ class EmojiSheetUIView: UIView,
     }
 
     private var mergedCategoryNames: [String: String] {
-        var names = Self.categoryDisplayNames
+        var names = EmojiLabels.defaultCategoryNames
         if let custom = categoryNames {
             for (key, value) in custom {
                 names[key] = value
@@ -585,10 +530,9 @@ class EmojiSheetUIView: UIView,
                 }
             }
             sections.append(contentsOf: filteredAllSections)
-            categoryStrip.setSearchActive(false)
-            categoryStrip.updateCategories(sections.map { $0.title })
-            filteredSections = sections
-            gridView.updateSections(sections, categoryNames: mergedCategoryNames)
+            let names = mergedCategoryNames
+            categoryStrip.updateCategories(sections.map { $0.title }, names: names)
+            gridView.updateSections(sections, categoryNames: names)
             // Scroll back to top after clearing search
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
                 self?.gridView.scrollToTop()
@@ -596,10 +540,9 @@ class EmojiSheetUIView: UIView,
             return
         }
 
-        categoryStrip.setSearchActive(true)
+        categoryStrip.beginSearch(names: mergedCategoryNames)
         emptyStateLabel.isHidden = true
         gridView.isHidden = false
-        filteredSections = []
         gridView.updateSections([], categoryNames: mergedCategoryNames)
         gridView.scrollToTop()
 
@@ -608,8 +551,10 @@ class EmojiSheetUIView: UIView,
         let sections = filteredAllSections
         let keywords = localizedKeywords
 
-        searchTask = Task(priority: .userInitiated) { [weak self, sections, keywords, search, generation] in
-            let searchVariants = Self.normalizedSearchVariants(search)
+        searchTask = Task.detached(priority: .userInitiated) { [weak self, sections, keywords, search, generation] in
+            let normalized = Self.normalizeSearchText(search)
+            let searchVariants = [normalized, Self.transliteration(of: search, normalized: normalized)]
+                .compactMap { $0 }.filter { !$0.isEmpty }
             var scored: [(item: EmojiItem, score: Int)] = []
 
             for section in sections {
@@ -627,23 +572,21 @@ class EmojiSheetUIView: UIView,
                 }
             }
 
+            guard !Task.isCancelled else { return }
             scored.sort { $0.score > $1.score }
             let matchedItems = scored.map { $0.item }
-
             guard !Task.isCancelled else { return }
-            await MainActor.run {
-                guard let self, !Task.isCancelled, generation == self.searchGeneration else { return }
-                var resultSections: [EmojiSection] = []
-                if !matchedItems.isEmpty {
-                    resultSections.append(EmojiSection(title: "search_results", data: matchedItems))
-                }
-                self.emptyStateLabel.isHidden = !matchedItems.isEmpty
-                self.gridView.isHidden = matchedItems.isEmpty
-                self.filteredSections = resultSections
-                self.gridView.updateSections(resultSections, categoryNames: self.mergedCategoryNames)
-                self.gridView.scrollToTop()
-            }
+            await self?.displaySearchResults(matchedItems, generation: generation)
         }
+    }
+
+    private func displaySearchResults(_ items: [EmojiItem], generation: Int) {
+        guard !Task.isCancelled, generation == searchGeneration else { return }
+        let sections = items.isEmpty ? [] : [EmojiSection(title: "search_results", data: items)]
+        emptyStateLabel.isHidden = !items.isEmpty
+        gridView.isHidden = items.isEmpty
+        gridView.updateSections(sections, categoryNames: mergedCategoryNames)
+        gridView.scrollToTop()
     }
 
     nonisolated private static func localizedKeywordsForEmoji(_ emoji: String, in dict: [String: [String]]) -> [String] {
@@ -695,9 +638,7 @@ class EmojiSheetUIView: UIView,
         }
 
         // Transliteration fallback for non-Latin scripts
-        for nameVariant in item.normalizedNameVariants where nameVariant != item.normalizedName {
-            if searchVariants.contains(where: { nameVariant.contains($0) }) { return 5 }
-        }
+        if let name = item.transliteratedName, searchVariants.contains(where: { name.contains($0) }) { return 5 }
 
         return 0
     }
@@ -753,18 +694,10 @@ class EmojiSheetUIView: UIView,
             .lowercased(with: .current)
     }
 
-    nonisolated private static func normalizedSearchVariants(_ text: String) -> [String] {
-        let normalized = normalizeSearchText(text)
-        let transliterated = text.applyingTransform(.toLatin, reverse: false)
-            .map(normalizeSearchText)
-
-        return Array(
-            Set(
-                [normalized, transliterated]
-                    .compactMap { $0 }
-                    .filter { !$0.isEmpty }
-            )
-        )
+    nonisolated private static func transliteration(of text: String, normalized: String) -> String? {
+        guard let latin = text.applyingTransform(.toLatin, reverse: false), latin != text else { return nil }
+        let variant = normalizeSearchText(latin)
+        return variant.isEmpty || variant == normalized ? nil : variant
     }
 
     nonisolated private static func normalizedSearchKeywords(_ keywords: [String]) -> [String] {
@@ -842,22 +775,5 @@ class EmojiSheetUIView: UIView,
 
     func gridView(_ gridView: EmojiGridView, didScrollToSectionAt index: Int) {
         categoryStrip.selectCategory(at: index)
-    }
-}
-
-// MARK: - UIColor brightness helper
-
-private extension UIColor {
-    var isLight: Bool {
-        var red: CGFloat = 0
-        var green: CGFloat = 0
-        var blue: CGFloat = 0
-        var alpha: CGFloat = 0
-        guard getRed(&red, green: &green, blue: &blue, alpha: &alpha) else {
-            var white: CGFloat = 0
-            return getWhite(&white, alpha: &alpha) ? white > 0.5 : true
-        }
-        let brightness = ((red * 299) + (green * 587) + (blue * 114)) / 1000
-        return brightness > 0.5
     }
 }

@@ -16,7 +16,6 @@ import androidx.recyclerview.widget.RecyclerView
 @SuppressLint("ViewConstructor")
 class EmojiCategoryStrip(
     context: Context,
-    private val categoryKeys: List<String>,
     private val onCategorySelected: (index: Int) -> Unit
 ) : LinearLayout(context) {
 
@@ -37,6 +36,7 @@ class EmojiCategoryStrip(
 
     private val recyclerView: RecyclerView
     private val adapter: CategoryAdapter
+    private var headers: List<EmojiGridAdapter.ListItem.Header> = emptyList()
     private var selectedIndex = 0
     private var currentTheme = EmojiSheetTheme.light
     private val dividerView: View
@@ -65,8 +65,16 @@ class EmojiCategoryStrip(
         addView(dividerView)
     }
 
+    fun setCategories(categories: List<EmojiGridAdapter.ListItem.Header>) {
+        if (headers == categories) return
+        val selectedKey = headers.getOrNull(selectedIndex)?.categoryKey
+        headers = categories
+        selectedIndex = headers.indexOfFirst { it.categoryKey == selectedKey }.coerceAtLeast(0)
+        adapter.notifyDataSetChanged()
+    }
+
     fun setSelectedCategory(index: Int) {
-        if (index == selectedIndex) return
+        if (index == selectedIndex || index !in headers.indices) return
         val old = selectedIndex
         selectedIndex = index
         adapter.notifyItemChanged(old)
@@ -123,11 +131,11 @@ class EmojiCategoryStrip(
             return VH(container)
         }
 
-        override fun getItemCount(): Int = categoryKeys.size
+        override fun getItemCount(): Int = headers.size
 
         override fun onBindViewHolder(holder: VH, position: Int) {
-            val key = categoryKeys[position]
-            val drawableRes = ICON_MAP[key] ?: R.drawable.ic_category_smileys
+            val header = headers[position]
+            val drawableRes = ICON_MAP[header.categoryKey] ?: R.drawable.ic_category_smileys
             holder.iconView.setImageResource(drawableRes)
 
             val isSelected = position == selectedIndex
@@ -135,7 +143,7 @@ class EmojiCategoryStrip(
             holder.iconView.imageTintList = ColorStateList.valueOf(tint)
             holder.bg.setColor(if (isSelected) currentTheme.categoryActiveBackgroundColor else 0x00000000)
 
-            holder.container.contentDescription = EmojiData.displayName(key)
+            holder.container.contentDescription = EmojiLabels.category(header.categoryKey, header.title)
 
             holder.container.setOnClickListener {
                 val pos = holder.bindingAdapterPosition

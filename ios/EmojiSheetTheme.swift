@@ -1,5 +1,19 @@
 import UIKit
 
+extension UIColor {
+    var perceivedBrightness: CGFloat {
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var alpha: CGFloat = 0
+        guard getRed(&red, green: &green, blue: &blue, alpha: &alpha) else {
+            var white: CGFloat = 0
+            return getWhite(&white, alpha: &alpha) ? white : 1
+        }
+        return ((red * 299) + (green * 587) + (blue * 114)) / 1000
+    }
+}
+
 struct EmojiSheetTheme {
     let backgroundColor: UIColor
     let searchBarBackgroundColor: UIColor
