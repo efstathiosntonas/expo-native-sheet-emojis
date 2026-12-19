@@ -6,11 +6,20 @@ import UIKit
 struct EmojiItem: Sendable {
     let emoji: String
     let name: String
-    let toneEnabled: Bool
+    let toneTemplate: String?
     let id: String
     let normalizedName: String
     let transliteratedName: String?
     let normalizedKeywords: [String]
+
+    static let skinToneModifiers = ["\u{1F3FB}", "\u{1F3FC}", "\u{1F3FD}", "\u{1F3FE}", "\u{1F3FF}"]
+    var toneEnabled: Bool { toneTemplate != nil }
+
+    func applyingSkinTone(_ modifier: String) -> String {
+        guard let toneTemplate, Self.skinToneModifiers.contains(modifier) else { return emoji }
+        // The catalog stores the fully qualified light variant, including both modifiers for couples.
+        return toneTemplate.replacingOccurrences(of: Self.skinToneModifiers[0], with: modifier, options: .literal)
+    }
 }
 
 struct EmojiSection: Sendable {

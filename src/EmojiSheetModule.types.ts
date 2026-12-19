@@ -52,6 +52,7 @@ export type EmojiSheetPresentOptions = {
   enableAnimations?: boolean;
   gestureEnabled?: boolean;
   backdropOpacity?: number;
+  /** For compatibility, 'keycap' hides both # and *. 'keycap_asterisk' hides only *. */
   excludeEmojis?: string[];
   onOpen?: () => void;
 };
@@ -60,7 +61,9 @@ export type EmojiSheetResult =
   | { emoji: string; name: string; id: string; cancelled?: never }
   | { cancelled: true; emoji?: never; name?: never; id?: never };
 
-export type EmojiSelectionListener = (event: { nativeEvent: { emoji: string; name: string; id: string } }) => void;
+export type EmojiSelectionListener = (event: {
+  nativeEvent: { emoji: string; name: string; id: string };
+}) => void;
 
 export type EmojiSheetViewProps = ViewProps & {
   onEmojiSelected: (emoji: string, name: string, id: string) => void;
@@ -78,6 +81,7 @@ export type EmojiSheetViewProps = ViewProps & {
   enableSkinTones?: boolean;
   enableHaptics?: boolean;
   enableAnimations?: boolean;
+  /** For compatibility, 'keycap' hides both # and *. 'keycap_asterisk' hides only *. */
   excludeEmojis?: string[];
 };
 

@@ -8,6 +8,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.TextView
@@ -37,7 +38,9 @@ class EmojiSkinTonePicker(
         }
     }
 
-    fun show(anchorView: View, baseEmoji: String, emojiId: String) {
+    fun show(anchorView: View, item: EmojiItem): PopupWindow? {
+        val windowWidth = anchorView.rootView.width
+        if (!item.toneEnabled || !anchorView.isAttachedToWindow || windowWidth <= 0) return null
         val density = context.resources.displayMetrics.density
         val cellSize = (44 * density).toInt()
         val padding = (8 * density).toInt()
@@ -57,9 +60,9 @@ class EmojiSkinTonePicker(
         }
 
         // Base emoji (no tone)
-        val variants = mutableListOf(baseEmoji to -1)
+        val variants = mutableListOf(item.emoji to -1)
         for (tone in EmojiData.skinToneModifiers) {
-            variants.add(EmojiData.applyTone(baseEmoji, tone) to tone)
+            variants.add(item.applyingSkinTone(tone) to tone)
         }
 
         val skinToneLabels = listOf(
@@ -79,7 +82,6 @@ class EmojiSkinTonePicker(
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(cellSize, cellSize)
                 contentDescription = skinToneLabels[index]
-                setOnClickListener(null) // set below after popup created
             }
             container.addView(tv)
         }
@@ -87,7 +89,13 @@ class EmojiSkinTonePicker(
         val totalWidth = cellSize * variants.size + padding * 2
         val totalHeight = cellSize + padding * 2
 
-        val popup = PopupWindow(container, totalWidth, totalHeight, true).apply {
+        // Preserve touch target sizes in narrow split-screen windows.
+        val edgePadding = minOf(padding, windowWidth / 4)
+        val popupWidth = minOf(totalWidth, windowWidth - edgePadding * 2)
+        val content = if (popupWidth == totalWidth) container else HorizontalScrollView(context).apply {
+            addView(container, totalWidth, totalHeight)
+        }
+        val popup = PopupWindow(content, popupWidth, totalHeight, true).apply {
             this.elevation = elevation
             isOutsideTouchable = true
             setBackgroundDrawable(null)
@@ -97,14 +105,15 @@ class EmojiSkinTonePicker(
         for (i in 0 until container.childCount) {
             val (variantEmoji, toneCodePoint) = variants[i]
             (container.getChildAt(i) as View).setOnClickListener { view ->
+                if (!popup.isShowing || !anchorView.isAttachedToWindow) return@setOnClickListener
                 if (enableHaptics) {
                     view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
                 }
                 if (toneCodePoint != -1) {
-                    saveTone(context, emojiId, toneCodePoint)
+                    saveTone(context, item.id, toneCodePoint)
                 } else {
                     // Reset to base
-                    getPrefs(context).edit().remove(emojiId).apply()
+                    getPrefs(context).edit().remove(item.id).apply()
                 }
                 onToneSelected(variantEmoji)
                 popup.dismiss()
@@ -114,13 +123,11 @@ class EmojiSkinTonePicker(
         // Use window-relative coordinates to avoid RTL xOff flip and status bar offset
         val anchorLocation = IntArray(2)
         anchorView.getLocationInWindow(anchorLocation)
-        val windowWidth = anchorView.rootView.width
-        val edgePadding = (8 * density).toInt()
-
-        val idealLeft = anchorLocation[0] + anchorView.width / 2 - totalWidth / 2
-        val clampedLeft = idealLeft.coerceIn(edgePadding, windowWidth - totalWidth - edgePadding)
+        val idealLeft = anchorLocation[0] + anchorView.width / 2 - popupWidth / 2
+        val clampedLeft = idealLeft.coerceIn(edgePadding, windowWidth - popupWidth - edgePadding)
         val popupTop = anchorLocation[1] - totalHeight - (4 * density).toInt()
 
         popup.showAtLocation(anchorView.rootView, Gravity.NO_GRAVITY, clampedLeft, popupTop)
+        return popup
     }
 }

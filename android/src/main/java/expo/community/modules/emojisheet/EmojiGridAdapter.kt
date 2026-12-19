@@ -16,8 +16,8 @@ import androidx.recyclerview.widget.RecyclerView
 
 class EmojiGridAdapter(
     private var theme: EmojiSheetTheme,
-    private val onEmojiClick: (emoji: String, emojiId: String) -> Unit,
-    private val onEmojiLongPress: (view: View, baseEmoji: String, emojiId: String) -> Unit
+    private val onEmojiClick: (item: EmojiItem, displayEmoji: String) -> Unit,
+    private val onEmojiLongPress: (view: View, item: EmojiItem) -> Unit
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     companion object {
@@ -43,13 +43,7 @@ class EmojiGridAdapter(
 
     sealed class ListItem {
         data class Header(val title: String, val categoryKey: String) : ListItem()
-        data class Emoji(
-            val emoji: String,
-            val name: String,
-            val toneEnabled: Boolean,
-            val keywords: List<String>,
-            val id: String
-        ) : ListItem()
+        data class Emoji(val entry: EmojiItem, val displayEmoji: String) : ListItem()
     }
 
     private var items: List<ListItem> = emptyList()
@@ -130,8 +124,8 @@ class EmojiGridAdapter(
                 h.container.animate().cancel()
                 h.container.scaleX = 1f
                 h.container.scaleY = 1f
-                h.textView.text = item.emoji
-                h.container.contentDescription = item.name
+                h.textView.text = item.displayEmoji
+                h.container.contentDescription = item.entry.name
                 h.container.isHapticFeedbackEnabled = enableHaptics
                 h.textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, emojiTextSize)
                 // Prevent theme text color from washing out color emojis
@@ -147,12 +141,12 @@ class EmojiGridAdapter(
                             view.animate().scaleX(1f).scaleY(1f).setDuration(80).start()
                         }.start()
                     }
-                    onEmojiClick(item.emoji, item.id)
+                    onEmojiClick(item.entry, item.displayEmoji)
                 }
-                if (item.toneEnabled && enableSkinTones) {
+                if (item.entry.toneEnabled && enableSkinTones) {
                     h.container.setOnLongClickListener { view ->
                         if (!enableSkinTones) return@setOnLongClickListener false
-                        onEmojiLongPress(view, item.emoji, item.id)
+                        onEmojiLongPress(view, item.entry)
                         true
                     }
                     ViewCompat.setAccessibilityDelegate(h.container, object : AccessibilityDelegateCompat() {

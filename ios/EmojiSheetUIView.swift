@@ -94,7 +94,11 @@ class EmojiSheetUIView: UIView,
         didSet { if categoryNames != oldValue { rebuildLoadedSections() } }
     }
     var excludeEmojis: Set<String> = [] {
-        didSet { if excludeEmojis != oldValue { rebuildLoadedSections() } }
+        didSet {
+            // The legacy keycap ID excluded both # and *.
+            if excludeEmojis.contains("keycap") { excludeEmojis.insert("keycap_asterisk") }
+            if excludeEmojis != oldValue { rebuildLoadedSections() }
+        }
     }
 
     private var currentTheme: EmojiSheetTheme = .light
@@ -496,7 +500,6 @@ class EmojiSheetUIView: UIView,
                 guard let emoji = item["emoji"] as? String,
                       let name = item["name"] as? String,
                       let v = item["v"] as? String,
-                      let toneEnabled = item["toneEnabled"] as? Bool,
                       let keywords = item["keywords"] as? [String],
                       let id = item["id"] as? String
                 else {
@@ -505,10 +508,11 @@ class EmojiSheetUIView: UIView,
                 let emojiVersion = Double(v) ?? 0
                 guard emojiVersion <= maxVersion else { return nil }
                 let normalizedName = normalizeSearchText(name)
+                let toneVersion = item["toneVersion"] as? Double ?? emojiVersion
                 return EmojiItem(
                     emoji: emoji,
                     name: name,
-                    toneEnabled: toneEnabled,
+                    toneTemplate: toneVersion <= maxVersion ? item["toneTemplate"] as? String : nil,
                     id: id,
                     normalizedName: normalizedName,
                     transliteratedName: transliteration(of: name, normalized: normalizedName),

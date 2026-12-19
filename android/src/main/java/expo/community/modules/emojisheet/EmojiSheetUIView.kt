@@ -11,6 +11,7 @@ import android.view.ViewConfiguration
 import android.view.VelocityTracker
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.PopupWindow
 import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -111,7 +112,12 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
             if (!value) searchBar.reset()
         }
     var showRecents: Boolean = true
+    private var tonePopup: PopupWindow? = null
     var enableSkinTones: Boolean = true
+        set(value) {
+            field = value
+            if (!value) tonePopup?.dismiss()
+        }
     var enableHaptics: Boolean = true
     var enableAnimations: Boolean = false
     var recentLimit: Int = 30
@@ -124,6 +130,10 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     var categoryNames: Map<String, String>? = null
     @Volatile
     var excludeEmojis: Set<String> = emptySet()
+        set(value) {
+            // The legacy keycap ID excluded both # and *.
+            field = if ("keycap" in value) value + "keycap_asterisk" else value
+        }
 
     private var currentTheme = EmojiSheetTheme.light
     private var allCategories: List<EmojiCategory> = emptyList()
@@ -184,8 +194,8 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         // Grid
         gridAdapter = EmojiGridAdapter(
             theme = currentTheme,
-            onEmojiClick = { emoji, emojiId -> handleEmojiClick(emoji, emojiId) },
-            onEmojiLongPress = { view, baseEmoji, emojiId -> showSkinTonePicker(view, baseEmoji, emojiId) }
+            onEmojiClick = ::handleEmojiClick,
+            onEmojiLongPress = ::showSkinTonePicker
         )
 
         gridLayoutManager = GridLayoutManager(context, columns)
@@ -541,6 +551,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     }
 
     private fun setGridItems(items: List<EmojiGridAdapter.ListItem>, sectionPositions: List<Int>) {
+        tonePopup?.dismiss()
         gridAdapter.setItems(items, sectionPositions)
         stickyHeaderDecoration.invalidateCache()
         recyclerView.invalidateItemDecorations()
@@ -639,14 +650,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
             sectionPositions.add(items.size)
             items.add(header)
             for (emoji in entries) {
-                val resolvedEmoji = resolveSkinTone(emoji.emoji, emoji.id, emoji.toneEnabled)
-                items.add(EmojiGridAdapter.ListItem.Emoji(
-                    emoji = resolvedEmoji,
-                    name = emoji.name,
-                    toneEnabled = emoji.toneEnabled,
-                    keywords = emoji.keywords,
-                    id = emoji.id
-                ))
+                items.add(gridEmoji(emoji))
             }
         }
 
@@ -662,14 +666,10 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         setGridItems(items, sectionPositions)
     }
 
-    private fun resolveSkinTone(baseEmoji: String, emojiId: String, toneEnabled: Boolean): String {
-        if (!toneEnabled) return baseEmoji
-        val savedTone = EmojiSkinTonePicker.getSavedTone(context, emojiId)
-        return if (savedTone != null) {
-            EmojiData.applyTone(baseEmoji, savedTone)
-        } else {
-            baseEmoji
-        }
+    private fun gridEmoji(item: EmojiItem): EmojiGridAdapter.ListItem.Emoji {
+        val tone = if (item.toneEnabled) EmojiSkinTonePicker.getSavedTone(context, item.id) else null
+        val displayEmoji = if (tone != null) item.applyingSkinTone(tone) else item.emoji
+        return EmojiGridAdapter.ListItem.Emoji(item, displayEmoji)
     }
 
     private fun scrollToCategory(index: Int) {
@@ -726,14 +726,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
                         if (emoji.id in exclude) continue
                         val score = relevanceScore(emoji, normalizedQueryVariants, keywords)
                         if (score > 0) {
-                            val resolved = resolveSkinTone(emoji.emoji, emoji.id, emoji.toneEnabled)
-                            scored.add(Pair(EmojiGridAdapter.ListItem.Emoji(
-                                emoji = resolved,
-                                name = emoji.name,
-                                toneEnabled = emoji.toneEnabled,
-                                keywords = emoji.keywords,
-                                id = emoji.id
-                            ), score))
+                            scored.add(gridEmoji(emoji) to score)
                         }
                     }
                 }
@@ -762,44 +755,23 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         }
     }
 
-    private fun handleEmojiClick(emoji: String, emojiId: String) {
-        trackFrequentlyUsed(emojiId)
+    private fun handleEmojiClick(item: EmojiItem, displayEmoji: String) {
+        trackFrequentlyUsed(item.id)
         refreshVisibleItemsAfterUsage()
-        val name = findEmojiName(emojiId) ?: ""
-        val data = mapOf("emoji" to emoji, "name" to name, "id" to emojiId)
-        onEmojiSelected?.invoke(data)
+        onEmojiSelected?.invoke(mapOf("emoji" to displayEmoji, "name" to item.name, "id" to item.id))
     }
 
-    private fun findEmojiName(emojiId: String): String? {
-        for (cat in allCategories) {
-            for (emoji in cat.data) {
-                if (emoji.id == emojiId) return emoji.name
-            }
-        }
-        return null
-    }
-
-    private fun showSkinTonePicker(anchorView: View, baseEmoji: String, emojiId: String) {
-        if (!enableSkinTones) return
-        val originalBase = findBaseEmoji(emojiId) ?: baseEmoji
+    private fun showSkinTonePicker(anchorView: View, item: EmojiItem) {
+        if (!enableSkinTones || !item.toneEnabled || item.id in excludeEmojis) return
+        tonePopup?.dismiss()
         val picker = EmojiSkinTonePicker(context, currentTheme, enableHaptics) { selectedEmoji ->
-            trackFrequentlyUsed(emojiId)
-            refreshVisibleItemsAfterUsage()
-            val name = findEmojiName(emojiId) ?: ""
-            val data = mapOf("emoji" to selectedEmoji, "name" to name, "id" to emojiId)
-            onEmojiSelected?.invoke(data)
+            handleEmojiClick(item, selectedEmoji)
         }
-        picker.show(anchorView, originalBase, emojiId)
+        val popup = picker.show(anchorView, item) ?: return
+        tonePopup = popup
+        popup.setOnDismissListener { if (tonePopup === popup) tonePopup = null }
     }
 
-    private fun findBaseEmoji(emojiId: String): String? {
-        for (cat in allCategories) {
-            for (emoji in cat.data) {
-                if (emoji.id == emojiId) return emoji.emoji
-            }
-        }
-        return null
-    }
     // --- Frequently Used ---
 
     private fun getFreqPrefs(): SharedPreferences =
@@ -922,6 +894,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     }
 
     override fun onDetachedFromWindow() {
+        tonePopup?.dismiss()
         if (!isModal) {
             viewTreeObserver.removeOnPreDrawListener(updateEmbeddedInsets)
         }
