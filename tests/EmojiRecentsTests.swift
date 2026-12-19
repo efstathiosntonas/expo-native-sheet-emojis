@@ -34,11 +34,23 @@ struct EmojiRecentsTests {
     }
 
     private static func checkPruning() {
-        precondition(EmojiRecents.retainedCount(for: []) == 30)
-        precondition(EmojiRecents.retainedCount(for: [(limit: 0, excluded: 0)]) == 30)
-        precondition(EmojiRecents.retainedCount(for: [(limit: 30, excluded: 5), (limit: 10, excluded: 0)]) == 35)
-        precondition(EmojiRecents.retainedCount(for: [(limit: 80, excluded: 0), (limit: 30, excluded: 2)]) == 80)
+        precondition(EmojiRecents.minimumRetainedCount == 200)
+        precondition(EmojiRecents.retainedCount(for: []) == 200)
+        precondition(EmojiRecents.retainedCount(for: [(limit: 0, excluded: 0)]) == 200)
+        precondition(EmojiRecents.retainedCount(for: [(limit: -5, excluded: -5)]) == 200)
+        precondition(EmojiRecents.retainedCount(for: [(limit: 30, excluded: 5), (limit: 10, excluded: 0)]) == 200)
+        precondition(EmojiRecents.retainedCount(for: [(limit: 199, excluded: 1)]) == 200)
+        precondition(EmojiRecents.retainedCount(for: [(limit: 199, excluded: 2)]) == 201)
+        precondition(EmojiRecents.retainedCount(for: [(limit: 250, excluded: 0), (limit: 30, excluded: 2)]) == 250)
+        precondition(EmojiRecents.retainedCount(for: [(limit: 30, excluded: 0), (limit: 240, excluded: 15)]) == 255)
         precondition(EmojiRecents.retainedCount(for: [(limit: Int.max, excluded: 3)]) == Int.max)
+
+        var defaultPicker = EmojiRecents(records: nil)
+        for index in 0..<260 { defaultPicker.record("d\(index)", at: TimeInterval(index)) }
+        defaultPicker.prune(keeping: EmojiRecents.retainedCount(for: [(limit: 30, excluded: 1)]))
+        let kept = defaultPicker.orderedIDs()
+        precondition(kept.count == 200 && kept.first == "d259" && kept.last == "d60")
+        precondition(EmojiRecents.items(from: kept, in: Dictionary(uniqueKeysWithValues: kept.map { ($0, $0) }), excluding: [], limit: 150).count == 150)
 
         var store = EmojiRecents(records: nil)
         for index in 0..<40 { store.record("e\(index)", at: TimeInterval(index)) }

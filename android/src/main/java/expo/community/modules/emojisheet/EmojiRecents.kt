@@ -5,7 +5,7 @@ internal object EmojiRecents {
     private const val TIME_SUFFIX = "_time"
     private const val LEGACY_COUNT_SUFFIX = "_count"
 
-    const val MINIMUM_RETAINED_COUNT = 30
+    const val MINIMUM_RETAINED_COUNT = 200
 
     fun timeKey(id: String) = id + TIME_SUFFIX
 

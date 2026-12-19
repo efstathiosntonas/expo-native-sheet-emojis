@@ -46,11 +46,30 @@ class EmojiRecentsTest {
 
     @Test
     fun retainedCountCoversEveryMountedPickerWithAFloor() {
-        assertEquals(30, EmojiRecents.retainedCount(emptyList()))
-        assertEquals(30, EmojiRecents.retainedCount(listOf(0 to 0)))
-        assertEquals(35, EmojiRecents.retainedCount(listOf(30 to 5, 10 to 0)))
-        assertEquals(80, EmojiRecents.retainedCount(listOf(80 to 0, 30 to 2)))
+        assertEquals(200, EmojiRecents.MINIMUM_RETAINED_COUNT)
+        assertEquals(200, EmojiRecents.retainedCount(emptyList()))
+        assertEquals(200, EmojiRecents.retainedCount(listOf(0 to 0)))
+        assertEquals(200, EmojiRecents.retainedCount(listOf(-5 to -5)))
+        assertEquals(200, EmojiRecents.retainedCount(listOf(30 to 5, 10 to 0)))
+        assertEquals(200, EmojiRecents.retainedCount(listOf(199 to 1)))
+        assertEquals(201, EmojiRecents.retainedCount(listOf(199 to 2)))
+        assertEquals(250, EmojiRecents.retainedCount(listOf(250 to 0, 30 to 2)))
+        assertEquals(255, EmojiRecents.retainedCount(listOf(30 to 0, 240 to 15)))
         assertEquals(Int.MAX_VALUE, EmojiRecents.retainedCount(listOf(Int.MAX_VALUE to 3)))
+    }
+
+    @Test
+    fun defaultPickerKeepsTheNewestTwoHundredEntries() {
+        val history = mutableMapOf<String, Any>()
+        for (index in 0 until 260) history[EmojiRecents.timeKey("d$index")] = index.toLong()
+        val pruned = EmojiRecents.keysToPrune(history, EmojiRecents.retainedCount(listOf(30 to 1)))
+        assertEquals(60, pruned.size)
+        pruned.forEach { history.remove(it) }
+        val kept = EmojiRecents.orderedIds(history)
+        assertEquals(200, kept.size)
+        assertEquals("d259", kept.first())
+        assertEquals("d60", kept.last())
+        assertEquals(150, EmojiRecents.items(kept, kept.associateWith { it }, emptySet(), 150).size)
     }
 
     @Test

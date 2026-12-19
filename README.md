@@ -318,7 +318,7 @@ A declarative React component that renders the emoji picker inline.
 | categoryBarPosition | `'top' \| 'bottom'` | `'top'` | Position of the category tab bar |
 | columns | `number` | `7` | Number of emoji columns in the grid |
 | emojiSize | `number` | `32` | Size of each emoji cell in points |
-| recentLimit | `number` | `30` | Maximum number of recently used emojis shown. Each selection trims the stored history to the largest `recentLimit` plus excluded emoji count among mounted pickers, and never below 30 entries. |
+| recentLimit | `number` | `30` | Maximum number of recently used emojis shown. Each selection trims the stored history to the newest 200 entries, or to the largest `recentLimit` plus excluded emoji count among mounted pickers when that is higher. |
 | showSearch | `boolean` | `true` | Whether to show the search bar |
 | showRecents | `boolean` | `true` | Whether to show the frequently used section |
 | enableSkinTones | `boolean` | `true` | Whether to enable skin tone selection on long press |

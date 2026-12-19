@@ -12,7 +12,7 @@ struct EmojiRecents {
         records[id] = ["timestamp": timestamp]
     }
 
-    static let minimumRetainedCount = 30
+    static let minimumRetainedCount = 200
 
     static func retainedCount(for pickers: [(limit: Int, excluded: Int)]) -> Int {
         pickers.reduce(minimumRetainedCount) { kept, picker in
