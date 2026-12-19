@@ -671,19 +671,19 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         }
     }
 
-    private fun syncVisibleCategory() {
-        if (isSearchActive) return
-        val firstVisible = gridLayoutManager.findFirstVisibleItemPosition()
-        if (firstVisible != RecyclerView.NO_POSITION) {
-            categoryStrip.setSelectedCategory(gridAdapter.getCategoryIndexForPosition(firstVisible))
-        }
-    }
-
     private fun scrollToCategory(index: Int) {
         val positions = gridAdapter.getSectionPositions()
         if (index in positions.indices) {
             categorySync.onTabScroll()
             gridLayoutManager.scrollToPositionWithOffset(positions[index], 0)
+        }
+    }
+
+    private fun syncVisibleCategory() {
+        if (isSearchActive) return
+        val firstVisible = gridLayoutManager.findFirstVisibleItemPosition()
+        if (firstVisible != RecyclerView.NO_POSITION) {
+            categoryStrip.setSelectedCategory(gridAdapter.getCategoryIndexForPosition(firstVisible))
         }
     }
 
