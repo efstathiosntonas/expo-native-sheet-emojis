@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.1.3](https://github.com/efstathiosntonas/expo-native-sheet-emojis/compare/v2.1.2...v2.1.3) (2026-12-19)
+
+### Bug Fixes
+
+* Keep supported emoji visible on iOS 26 and later. Preserve valid skin tones and distinguish the `#` and `*` keycaps. ([#28](https://github.com/efstathiosntonas/expo-native-sheet-emojis/pull/28), [#35](https://github.com/efstathiosntonas/expo-native-sheet-emojis/pull/35))
+* Restore missing localized search terms and bundle only the search locales selected in the Expo config plugin. ([#29](https://github.com/efstathiosntonas/expo-native-sheet-emojis/pull/29), [#30](https://github.com/efstathiosntonas/expo-native-sheet-emojis/pull/30))
+* Handle invalid layout, color and history options consistently. ([#31](https://github.com/efstathiosntonas/expo-native-sheet-emojis/pull/31))
+* Deliver open and dismissal callbacks to the right picker. Keep scrolling, snap points and keyboard insets in sync. ([#32](https://github.com/efstathiosntonas/expo-native-sheet-emojis/pull/32), [#33](https://github.com/efstathiosntonas/expo-native-sheet-emojis/pull/33))
+* Refresh search results, category highlighting, accessibility labels and embedded pickers when options change. ([#34](https://github.com/efstathiosntonas/expo-native-sheet-emojis/pull/34))
+* Keep recent emoji and saved skin tones in sync across open pickers. ([#36](https://github.com/efstathiosntonas/expo-native-sheet-emojis/pull/36))
+* Respect Android insets in the example app and update open pickers when the system appearance changes. ([#37](https://github.com/efstathiosntonas/expo-native-sheet-emojis/pull/37), [#38](https://github.com/efstathiosntonas/expo-native-sheet-emojis/pull/38))
+
+Rebuild your native app to pick up the iOS and Android fixes.
+
 ## [2.1.2](https://github.com/efstathiosntonas/expo-native-sheet-emojis/compare/v2.1.1...v2.1.2) (2026-07-09)
 
 ### Bug Fixes
