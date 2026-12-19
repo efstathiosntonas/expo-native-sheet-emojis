@@ -1,20 +1,23 @@
 import UIKit
 
+private final class ToneScrollView: UIScrollView {
+    override func touchesShouldCancel(in view: UIView) -> Bool {
+        // A drag can start on any choice, including the buttons at either edge.
+        if view is UIButton { return true }
+        return super.touchesShouldCancel(in: view)
+    }
+}
+
 class EmojiSkinTonePicker: UIView {
+    static let contentWidth: CGFloat = 6 * 48 + 16
     var onEmojiSelected: ((_ emoji: String, _ modifier: String?) -> Void)?
     var enableHaptics: Bool = true
 
-    private let baseEmoji: String
-    private let emojiId: String
+    private let item: EmojiItem
     private var buttons: [UIButton] = []
 
-    private static let skinToneModifiers: [String] = [
-        "\u{1F3FB}", "\u{1F3FC}", "\u{1F3FD}", "\u{1F3FE}", "\u{1F3FF}",
-    ]
-
-    init(baseEmoji: String, emojiId: String, theme: EmojiSheetTheme) {
-        self.baseEmoji = baseEmoji
-        self.emojiId = emojiId
+    init(item: EmojiItem, theme: EmojiSheetTheme) {
+        self.item = item
         super.init(frame: .zero)
         setupViews(theme: theme)
     }
@@ -37,31 +40,42 @@ class EmojiSkinTonePicker: UIView {
         stackView.distribution = .fillEqually
         stackView.alignment = .center
         stackView.spacing = 2
-        addSubview(stackView)
-
+        let scroll = ToneScrollView()
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.contentInsetAdjustmentBehavior = .never
+        scroll.delaysContentTouches = false
+        addSubview(scroll)
+        scroll.addSubview(stackView)
+        let content = scroll.contentLayoutGuide
         NSLayoutConstraint.activate([
-            stackView.topAnchor.constraint(equalTo: topAnchor, constant: 4),
-            stackView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-            stackView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
-            stackView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
+            scroll.topAnchor.constraint(equalTo: topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
+            stackView.widthAnchor.constraint(equalToConstant: Self.contentWidth - 16),
+            stackView.heightAnchor.constraint(equalTo: scroll.frameLayoutGuide.heightAnchor, constant: -8),
+            stackView.topAnchor.constraint(equalTo: content.topAnchor, constant: 4),
+            stackView.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 8),
+            stackView.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -8),
+            stackView.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -4),
         ])
 
         // Base emoji (no modifier)
-        let baseButton = createButton(emoji: baseEmoji, tag: 0)
+        let baseButton = createButton(emoji: item.emoji, tag: 0)
         stackView.addArrangedSubview(baseButton)
         buttons.append(baseButton)
 
         // Skin tone variants
-        for (index, modifier) in Self.skinToneModifiers.enumerated() {
-            let toned = EmojiGridView.applyingSkinTone(modifier, to: baseEmoji)
+        for (index, modifier) in EmojiItem.skinToneModifiers.enumerated() {
+            let toned = item.applyingSkinTone(modifier)
             let button = createButton(emoji: toned, tag: index + 1)
             stackView.addArrangedSubview(button)
             buttons.append(button)
         }
 
         // Highlight saved selection
-        if let savedTone = UserDefaults.standard.string(forKey: "EmojiSkinTone_\(emojiId)"),
-           let savedIndex = Self.skinToneModifiers.firstIndex(of: savedTone)
+        if let savedTone = UserDefaults.standard.string(forKey: "EmojiSkinTone_\(item.id)"),
+           let savedIndex = EmojiItem.skinToneModifiers.firstIndex(of: savedTone)
         {
             highlightButton(at: savedIndex + 1, theme: theme)
         } else {
@@ -101,10 +115,10 @@ class EmojiSkinTonePicker: UIView {
         let tag = sender.tag
         if tag == 0 {
             // Base emoji, no modifier
-            onEmojiSelected?(baseEmoji, nil)
+            onEmojiSelected?(item.emoji, nil)
         } else {
-            let modifier = Self.skinToneModifiers[tag - 1]
-            let toned = EmojiGridView.applyingSkinTone(modifier, to: baseEmoji)
+            let modifier = EmojiItem.skinToneModifiers[tag - 1]
+            let toned = item.applyingSkinTone(modifier)
             onEmojiSelected?(toned, modifier)
         }
     }

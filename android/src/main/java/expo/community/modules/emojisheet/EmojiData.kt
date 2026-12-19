@@ -9,13 +9,19 @@ import java.util.Locale
 data class EmojiItem(
     val emoji: String,
     val name: String,
-    val v: String,
-    val toneEnabled: Boolean,
-    val keywords: List<String>,
+    val toneTemplate: String?,
     val id: String,
     val normalizedName: String,
     val normalizedKeywords: List<String>
-)
+) {
+    val toneEnabled: Boolean get() = toneTemplate != null
+
+    fun applyingSkinTone(modifier: Int): String {
+        if (toneTemplate == null || modifier !in EmojiData.skinToneModifiers) return emoji
+        // The light variant may have two modifiers, one for each person.
+        return toneTemplate.replace("🏻", String(Character.toChars(modifier)))
+    }
+}
 
 data class EmojiCategory(
     val title: String,
@@ -61,13 +67,13 @@ object EmojiData {
                     keywords.add(keywordsArray.getString(k))
                 }
                 val name = item.getString("name")
+                val toneVersion = item.optDouble("toneVersion", emojiVersion)
+                val toneTemplate = if (toneVersion <= maxVersion) item.opt("toneTemplate") as? String else null
                 items.add(
                     EmojiItem(
                         emoji = item.getString("emoji"),
                         name = name,
-                        v = item.getString("v"),
-                        toneEnabled = item.getBoolean("toneEnabled"),
-                        keywords = keywords,
+                        toneTemplate = toneTemplate,
                         id = item.getString("id"),
                         normalizedName = normalizeSearchText(name),
                         normalizedKeywords = normalizedSearchKeywords(keywords)
@@ -115,17 +121,14 @@ object EmojiData {
             .toList()
     }
 
+    // The legacy keycap ID excluded both # and *.
+    internal fun effectiveExclusions(ids: Set<String>): Set<String> =
+        if ("keycap" in ids && "keycap_asterisk" !in ids) ids + "keycap_asterisk" else ids
+
     fun displayName(categoryTitle: String, customNames: Map<String, String>? = null): String {
         customNames?.get(categoryTitle)?.let { return it }
         return categoryDisplayNames[categoryTitle] ?: categoryTitle.replace("_", " ")
             .replaceFirstChar { it.uppercase() }
-    }
-
-    fun applyTone(emoji: String, toneCodePoint: Int): String {
-        val firstCodePoint = emoji.codePointAt(0)
-        val charCount = Character.charCount(firstCodePoint)
-        val rest = emoji.substring(charCount)
-        return String(Character.toChars(firstCodePoint)) + String(Character.toChars(toneCodePoint)) + rest
     }
 
     val skinToneModifiers = listOf(

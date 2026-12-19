@@ -199,12 +199,11 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
 
     // MARK: - Skin Tone Helpers
 
-    static func applyingSkinTone(_ modifier: String, to emoji: String) -> String {
-        var scalars = Array(emoji.unicodeScalars)
-        if scalars.count >= 1, let modifierScalar = modifier.unicodeScalars.first {
-            scalars.insert(modifierScalar, at: 1)
+    private func displayEmoji(for item: EmojiItem) -> String {
+        guard item.toneEnabled, let modifier = UserDefaults.standard.string(forKey: "EmojiSkinTone_\(item.id)") else {
+            return item.emoji
         }
-        return String(String.UnicodeScalarView(scalars))
+        return item.applyingSkinTone(modifier)
     }
 
     // MARK: - UICollectionViewDataSource
@@ -226,15 +225,7 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
     private func configure(_ cell: EmojiCell, at indexPath: IndexPath) {
         let item = sections[indexPath.section].data[indexPath.item]
 
-        // Check for persisted skin tone
-        var displayEmoji = item.emoji
-        if item.toneEnabled {
-            if let savedTone = UserDefaults.standard.string(forKey: "EmojiSkinTone_\(item.id)") {
-                displayEmoji = Self.applyingSkinTone(savedTone, to: item.emoji)
-            }
-        }
-
-        cell.configure(emoji: displayEmoji, fontSize: emojiSize)
+        cell.configure(emoji: displayEmoji(for: item), fontSize: emojiSize)
         cell.isAccessibilityElement = true
         cell.accessibilityLabel = item.name
         cell.accessibilityTraits = .button
@@ -289,11 +280,7 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
             cell.animateSelection()
         }
         let item = sections[indexPath.section].data[indexPath.item]
-        var emoji = item.emoji
-        if item.toneEnabled, let savedTone = UserDefaults.standard.string(forKey: "EmojiSkinTone_\(item.id)") {
-            emoji = Self.applyingSkinTone(savedTone, to: item.emoji)
-        }
-        delegate?.gridView(self, didSelectEmoji: emoji, item: item)
+        delegate?.gridView(self, didSelectEmoji: displayEmoji(for: item), item: item)
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
@@ -360,8 +347,13 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
 
     // MARK: - Skin Tone Picker
 
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil { dismissSkinTonePicker() }
+    }
+
     private func showSkinTonePicker(for item: EmojiItem, at indexPath: IndexPath) {
-        guard enableSkinTones, item.toneEnabled else { return }
+        guard enableSkinTones, item.toneEnabled, window != nil else { return }
         dismissSkinTonePicker()
 
         guard let cell = collectionView.cellForItem(at: indexPath) else { return }
@@ -372,11 +364,7 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
             impactFeedbackMedium.impactOccurred()
         }
 
-        let picker = EmojiSkinTonePicker(
-            baseEmoji: item.emoji,
-            emojiId: item.id,
-            theme: currentTheme
-        )
+        let picker = EmojiSkinTonePicker(item: item, theme: currentTheme)
         picker.enableHaptics = enableHaptics
         picker.onEmojiSelected = { [weak self, weak picker] emoji, modifier in
             guard let self, let picker, self.skinTonePicker === picker, self.enableSkinTones,
@@ -396,7 +384,7 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
         targetView.addSubview(picker)
         picker.translatesAutoresizingMaskIntoConstraints = false
 
-        let pickerWidth: CGFloat = 6 * 48 + 16
+        let pickerWidth = min(EmojiSkinTonePicker.contentWidth, max(0, targetView.bounds.width - 16))
         let pickerHeight: CGFloat = 56
 
         var centerX = cellFrameInTarget.midX
