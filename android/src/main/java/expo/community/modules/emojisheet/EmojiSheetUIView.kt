@@ -1,6 +1,8 @@
 package expo.community.modules.emojisheet
 
 import android.content.Context
+import android.content.res.Configuration
+import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
@@ -149,6 +151,8 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
             field = if ("keycap" in value) value + "keycap_asterisk" else value
         }
 
+    var onThemeChanged: ((EmojiSheetTheme) -> Unit)? = null
+    private var followsSystemTheme = false
     private var currentTheme = EmojiSheetTheme.light
     private var allCategories: List<EmojiCategory> = emptyList()
     private var itemsById: Map<String, EmojiItem> = emptyMap()
@@ -504,7 +508,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         wrapperFrame.addView(contentFrame)
 
         // Floating pill container with rounded background
-        val pillBackground = android.graphics.drawable.GradientDrawable().apply {
+        val pillBackground = GradientDrawable().apply {
             setColor(currentTheme.categoryBarBackgroundColor)
             this.cornerRadius = cornerRadius
         }
@@ -615,24 +619,38 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     }
 
     fun updateTheme(theme: String) {
-        currentTheme = EmojiSheetTheme.fromName(theme)
-        applyTheme(currentTheme)
+        followsSystemTheme = theme == "system"
+        applyTheme(EmojiSheetTheme.fromName(theme, resources.configuration.uiMode))
     }
 
     fun applyCustomTheme(theme: EmojiSheetTheme) {
-        currentTheme = theme
-        applyTheme(currentTheme)
+        followsSystemTheme = false
+        applyTheme(theme)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        refreshSystemTheme(newConfig)
+    }
+
+    private fun refreshSystemTheme(configuration: Configuration) {
+        if (!followsSystemTheme) return
+        val theme = EmojiSheetTheme.fromName("system", configuration.uiMode)
+        if (theme != currentTheme) applyTheme(theme)
     }
 
     private fun applyTheme(theme: EmojiSheetTheme) {
+        currentTheme = theme
         setBackgroundColor(theme.backgroundColor)
         searchBar.applyTheme(theme)
         categoryStrip.applyTheme(theme)
+        (bottomPillContainer?.background as? GradientDrawable)?.setColor(theme.categoryBarBackgroundColor)
         gridAdapter.updateTheme(theme)
         recyclerView.setBackgroundColor(theme.backgroundColor)
         stickyHeaderDecoration.backgroundColor = theme.backgroundColor
         stickyHeaderDecoration.invalidateCache()
         emptyStateLabel.setTextColor(theme.textSecondaryColor)
+        onThemeChanged?.invoke(theme)
     }
 
     private fun applyLayoutDirection() {
@@ -880,6 +898,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        refreshSystemTheme(resources.configuration)
         mountedPickers.add(this)
         refreshSkinTones()
         refreshRecents()

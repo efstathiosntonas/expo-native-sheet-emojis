@@ -55,13 +55,7 @@ public class EmojiSheetModule: Module {
 
         View(EmojiSheetContentView.self) {
             Prop("theme") { (view, theme: String?) in
-                let resolved: String
-                if theme == "system" {
-                    resolved = UITraitCollection.current.userInterfaceStyle == .dark ? "dark" : "light"
-                } else {
-                    resolved = theme ?? "light"
-                }
-                view.updateTheme(resolved)
+                view.updateTheme(theme ?? "light")
             }
             Prop("categoryBarPosition") { (view, position: String?) in
                 view.updateCategoryBarPosition(position ?? "top")
@@ -122,15 +116,6 @@ public class EmojiSheetModule: Module {
         }
 
         let themeString = options["theme"] as? String ?? "light"
-        let isDark: Bool
-        switch themeString {
-        case "dark":
-            isDark = true
-        case "system":
-            isDark = UITraitCollection.current.userInterfaceStyle == .dark
-        default:
-            isDark = false
-        }
 
         // Parse new options
         let snapPoints = (options["snapPoints"] as? [Double]) ?? [0.5, 1.0]
@@ -143,56 +128,13 @@ public class EmojiSheetModule: Module {
         let enableAnimations = (options["enableAnimations"] as? Bool) ?? false
         let recentLimit = (options["recentLimit"] as? Int) ?? 30
         let gestureEnabled = (options["gestureEnabled"] as? Bool) ?? true
-        let backdropOpacity = options["backdropOpacity"] as? Double ?? (isDark ? 0.4 : 0.22)
+        let backdropOpacity = (options["backdropOpacity"] as? Double).map { CGFloat($0) }
         let categoryBarPosition = (options["categoryBarPosition"] as? String) ?? "top"
         let layoutDirection = (options["layoutDirection"] as? String) ?? "auto"
         let categoryNames = options["categoryNames"] as? [String: String]
         let excludeEmojis = Set((options["excludeEmojis"] as? [String]) ?? [])
 
-        // Resolve colors from options or defaults
-        let bgColor = parseColor(options["backgroundColor"] as? String) ?? (isDark
-            ? UIColor(red: 0.1, green: 0.1, blue: 0.18, alpha: 1)
-            : .white)
-        let searchBgColor = parseColor(options["searchBarBackgroundColor"] as? String) ?? (isDark
-            ? UIColor(red: 0.16, green: 0.18, blue: 0.22, alpha: 1)
-            : UIColor(red: 0.94, green: 0.94, blue: 0.94, alpha: 1))
-        let searchTextColor = parseColor(options["searchTextColor"] as? String)
-        let placeholderTextColor = parseColor(options["placeholderTextColor"] as? String)
-        let selectionColor = parseColor(options["selectionColor"] as? String)
-        let textColor = parseColor(options["textColor"] as? String) ?? (isDark ? .white : .black)
-        let textSecondaryColor = parseColor(options["textSecondaryColor"] as? String) ?? (isDark
-            ? UIColor(white: 1, alpha: 0.6)
-            : UIColor(white: 0, alpha: 0.5))
-        let accentColor = parseColor(options["accentColor"] as? String) ?? UIColor(red: 0.918, green: 0.271, blue: 0.471, alpha: 1)
-        let dividerColor = parseColor(options["dividerColor"] as? String) ?? (isDark
-            ? UIColor(white: 1, alpha: 0.15)
-            : UIColor(red: 0.878, green: 0.878, blue: 0.878, alpha: 1))
-        let categoryIconColor = parseColor(options["categoryIconColor"] as? String) ?? textSecondaryColor
-        let categoryActiveIconColor = parseColor(options["categoryActiveIconColor"] as? String)
-        let categoryActiveBackgroundColor = parseColor(options["categoryActiveBackgroundColor"] as? String)
-        let handleColor = parseColor(options["handleColor"] as? String)
-        let categoryBarBackgroundColor = parseColor(options["categoryBarBackgroundColor"] as? String)
-
-        let customTheme = EmojiSheetTheme(
-            backgroundColor: bgColor,
-            searchBarBackgroundColor: searchBgColor,
-            textColor: textColor,
-            textSecondaryColor: textSecondaryColor,
-            dividerColor: dividerColor,
-            accentColor: accentColor,
-            categoryIconColor: categoryIconColor,
-            categoryActiveIconColor: categoryActiveIconColor,
-            categoryActiveBackgroundColor: categoryActiveBackgroundColor,
-            handleColor: handleColor,
-            categoryBarBackgroundColor: categoryBarBackgroundColor,
-            searchTextColor: searchTextColor,
-            placeholderTextColor: placeholderTextColor,
-            selectionColor: selectionColor
-        )
-
         // Create a dedicated window above the main app window
-        let backdropColor = UIColor.black.withAlphaComponent(backdropOpacity)
-
         let window = UIWindow(windowScene: windowScene)
         window.windowLevel = .normal + 1
         window.backgroundColor = .clear
@@ -213,13 +155,16 @@ public class EmojiSheetModule: Module {
         pickerView.layoutDirection = layoutDirection
         pickerView.categoryNames = categoryNames
         pickerView.excludeEmojis = excludeEmojis
-        pickerView.applyCustomTheme(customTheme)
 
-        let sheetVC = SheetViewController(
-            backdropColor: backdropColor,
-            sheetBackgroundColor: bgColor,
-            theme: customTheme
-        )
+        let sheetVC = SheetViewController(backdropOpacity: backdropOpacity)
+        pickerView.onThemeChanged = { [weak sheetVC] theme in
+            sheetVC?.applyTheme(theme)
+        }
+        if themeString == "custom" {
+            pickerView.applyCustomTheme(customTheme(options))
+        } else {
+            pickerView.updateTheme(themeString)
+        }
         let mediumRatio = min(max(CGFloat(snapPoints.first ?? 0.5), 0.05), 1)
         let largeRatio = min(max(CGFloat(snapPoints.dropFirst().first ?? 1.0), mediumRatio), 1)
         sheetVC.mediumDetentRatio = mediumRatio
@@ -278,6 +223,29 @@ public class EmojiSheetModule: Module {
                 promise.resolve()
             }
         }
+    }
+
+    private func customTheme(_ options: [String: Any]) -> EmojiSheetTheme {
+        func color(_ key: String) -> UIColor? { parseColor(options[key] as? String) }
+
+        let defaults = EmojiSheetTheme.light
+        let secondary = color("textSecondaryColor") ?? defaults.textSecondaryColor
+        return EmojiSheetTheme(
+            backgroundColor: color("backgroundColor") ?? defaults.backgroundColor,
+            searchBarBackgroundColor: color("searchBarBackgroundColor") ?? defaults.searchBarBackgroundColor,
+            textColor: color("textColor") ?? defaults.textColor,
+            textSecondaryColor: secondary,
+            dividerColor: color("dividerColor") ?? defaults.dividerColor,
+            accentColor: color("accentColor") ?? defaults.accentColor,
+            categoryIconColor: color("categoryIconColor") ?? secondary,
+            categoryActiveIconColor: color("categoryActiveIconColor"),
+            categoryActiveBackgroundColor: color("categoryActiveBackgroundColor"),
+            handleColor: color("handleColor"),
+            categoryBarBackgroundColor: color("categoryBarBackgroundColor"),
+            searchTextColor: color("searchTextColor"),
+            placeholderTextColor: color("placeholderTextColor"),
+            selectionColor: color("selectionColor")
+        )
     }
 
     private func parseColor(_ hex: String?) -> UIColor? {
@@ -344,9 +312,7 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
     private let grabberHitAreaView = UIControl()
     private let grabberView = UIView()
     private let contentContainerView = UIView()
-    private let backdropColor: UIColor
-    private let sheetBackgroundColor: UIColor
-    private let theme: EmojiSheetTheme
+    private let backdropOpacity: CGFloat?
     private var isAnimatingDismissal = false
     private var hasPresented = false
     private var hasPreparedInitialState = false
@@ -360,10 +326,8 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
     private var keyboardOverlap: CGFloat = 0
     private var detentBeforeSearchFocus: Detent?
 
-    init(backdropColor: UIColor, sheetBackgroundColor: UIColor, theme: EmojiSheetTheme) {
-        self.backdropColor = backdropColor
-        self.sheetBackgroundColor = sheetBackgroundColor
-        self.theme = theme
+    init(backdropOpacity: CGFloat?) {
+        self.backdropOpacity = backdropOpacity
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .overFullScreen
     }
@@ -604,11 +568,16 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
         return true
     }
 
+    func applyTheme(_ theme: EmojiSheetTheme) {
+        backdropView.backgroundColor = UIColor.black.withAlphaComponent(backdropOpacity ?? theme.defaultBackdropOpacity)
+        sheetContainerView.backgroundColor = theme.backgroundColor
+        grabberView.backgroundColor = theme.handleColor
+    }
+
     private func setupViews() {
         view.backgroundColor = .clear
 
         backdropView.translatesAutoresizingMaskIntoConstraints = false
-        backdropView.backgroundColor = backdropColor
         backdropView.alpha = 0
 
         if gestureEnabled {
@@ -617,7 +586,6 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
         }
 
         sheetContainerView.translatesAutoresizingMaskIntoConstraints = false
-        sheetContainerView.backgroundColor = sheetBackgroundColor
         sheetContainerView.layer.cornerRadius = Layout.sheetCornerRadius
         sheetContainerView.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
         sheetContainerView.layer.masksToBounds = true
@@ -631,7 +599,6 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
         grabberHitAreaView.addTarget(self, action: #selector(handleGrabberTap), for: .touchUpInside)
 
         grabberView.translatesAutoresizingMaskIntoConstraints = false
-        grabberView.backgroundColor = theme.handleColor
         grabberView.layer.cornerRadius = Layout.grabberHeight / 2
         grabberView.isUserInteractionEnabled = false
 

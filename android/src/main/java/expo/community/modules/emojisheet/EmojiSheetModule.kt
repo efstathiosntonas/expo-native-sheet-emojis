@@ -85,13 +85,7 @@ class EmojiSheetModule : Module() {
 
             View(EmojiSheetContentView::class) {
                 Prop("theme") { view: EmojiSheetContentView, theme: String? ->
-                    val resolved = if (theme == "system") {
-                        val uiMode = view.context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
-                        if (uiMode == android.content.res.Configuration.UI_MODE_NIGHT_YES) "dark" else "light"
-                    } else {
-                        theme ?: "light"
-                    }
-                    view.updateTheme(resolved)
+                    view.updateTheme(theme ?: "light")
                 }
                 Prop("categoryBarPosition") { view: EmojiSheetContentView, position: String? ->
                     view.updateCategoryBarPosition(position ?: "top")
@@ -160,14 +154,6 @@ class EmojiSheetModule : Module() {
             return
         }
         val themeString = options["theme"] as? String ?: "light"
-        val isDark = when (themeString) {
-            "dark" -> true
-            "system" -> {
-                val uiMode = activity.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
-                uiMode == android.content.res.Configuration.UI_MODE_NIGHT_YES
-            }
-            else -> false
-        }
         val density = activity.resources.displayMetrics.density
 
         // Parse new options
@@ -182,46 +168,13 @@ class EmojiSheetModule : Module() {
         val enableAnimations = options["enableAnimations"] as? Boolean ?: false
         val recentLimit = (options["recentLimit"] as? Number)?.toInt() ?: 30
         val gestureEnabled = options["gestureEnabled"] as? Boolean ?: true
-        val backdropOpacity = (options["backdropOpacity"] as? Number)?.toFloat() ?: if (isDark) 0.4f else 0.22f
+        val backdropOpacity = (options["backdropOpacity"] as? Number)?.toFloat()
         val categoryBarPosition = options["categoryBarPosition"] as? String ?: "top"
         val layoutDirection = options["layoutDirection"] as? String ?: "auto"
         @Suppress("UNCHECKED_CAST")
         val categoryNames = options["categoryNames"] as? Map<String, String>
         @Suppress("UNCHECKED_CAST")
         val excludeEmojis = ((options["excludeEmojis"] as? List<*>)?.filterIsInstance<String>() ?: emptyList()).toSet()
-
-        // Resolve colors from options or defaults
-        val bgColor = parseColor(options["backgroundColor"] as? String) ?: if (isDark) Color.parseColor("#1A1A2E") else Color.WHITE
-        val searchBgColor = parseColor(options["searchBarBackgroundColor"] as? String) ?: if (isDark) Color.parseColor("#2A2F39") else Color.parseColor("#F0F0F0")
-        val searchTextColor = parseColor(options["searchTextColor"] as? String)
-        val placeholderTextColor = parseColor(options["placeholderTextColor"] as? String)
-        val selectionColor = parseColor(options["selectionColor"] as? String)
-        val textColor = parseColor(options["textColor"] as? String) ?: if (isDark) Color.WHITE else Color.BLACK
-        val textSecondaryColor = parseColor(options["textSecondaryColor"] as? String) ?: if (isDark) 0x99FFFFFF.toInt() else 0x80000000.toInt()
-        val accentColor = parseColor(options["accentColor"] as? String) ?: Color.parseColor("#EA4578")
-        val dividerColor = parseColor(options["dividerColor"] as? String) ?: if (isDark) 0x26FFFFFF.toInt() else Color.parseColor("#E0E0E0")
-        val handleColor = parseColor(options["handleColor"] as? String) ?: if (isDark) 0x66FFFFFF.toInt() else 0x33000000.toInt()
-        val categoryIconColor = parseColor(options["categoryIconColor"] as? String) ?: textSecondaryColor
-        val categoryActiveIconColor = parseColor(options["categoryActiveIconColor"] as? String) ?: accentColor
-        val categoryActiveBackgroundColor = parseColor(options["categoryActiveBackgroundColor"] as? String) ?: dividerColor
-        val categoryBarBackgroundColor = parseColor(options["categoryBarBackgroundColor"] as? String) ?: bgColor
-
-        val customTheme = EmojiSheetTheme(
-            backgroundColor = bgColor,
-            searchBarBackgroundColor = searchBgColor,
-            textColor = textColor,
-            textSecondaryColor = textSecondaryColor,
-            dividerColor = dividerColor,
-            accentColor = accentColor,
-            categoryIconColor = categoryIconColor,
-            categoryActiveIconColor = categoryActiveIconColor,
-            categoryActiveBackgroundColor = categoryActiveBackgroundColor,
-            handleColor = handleColor,
-            categoryBarBackgroundColor = categoryBarBackgroundColor,
-            searchTextColor = searchTextColor,
-            placeholderTextColor = placeholderTextColor,
-            selectionColor = selectionColor
-        )
 
         val bottomSheet = BottomSheetDialog(activity).apply {
             if (gestureEnabled) {
@@ -253,8 +206,6 @@ class EmojiSheetModule : Module() {
         pickerView.excludeEmojis = excludeEmojis
         (options["searchPlaceholder"] as? String)?.let { pickerView.searchPlaceholder = it }
         (options["noResultsText"] as? String)?.let { pickerView.noResultsText = it }
-        pickerView.applyCustomTheme(customTheme)
-        pickerView.applyConfiguration()
 
         pickerView.onEmojiSelected = selection@{ data ->
             if (!isCurrent() || isAnimatingClose) return@selection
@@ -274,7 +225,6 @@ class EmojiSheetModule : Module() {
                 topMargin = (8 * density).toInt()
             }
             background = GradientDrawable().apply {
-                setColor(handleColor)
                 cornerRadius = height / 2f
             }
         }
@@ -320,7 +270,6 @@ class EmojiSheetModule : Module() {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
             background = GradientDrawable().apply {
-                setColor(bgColor)
                 cornerRadii = floatArrayOf(cornerRadius, cornerRadius, cornerRadius, cornerRadius, 0f, 0f, 0f, 0f)
             }
             clipToOutline = true
@@ -332,6 +281,17 @@ class EmojiSheetModule : Module() {
             addView(pickerView, pickerLp)
         }
 
+        pickerView.onThemeChanged = { theme ->
+            (handleBar.background as GradientDrawable).setColor(theme.handleColor)
+            (container.background as GradientDrawable).setColor(theme.backgroundColor)
+            bottomSheet.window?.setDimAmount(backdropOpacity ?: theme.defaultBackdropOpacity)
+        }
+        if (themeString == "custom") {
+            pickerView.applyCustomTheme(customTheme(options))
+        } else {
+            pickerView.updateTheme(themeString)
+        }
+        pickerView.applyConfiguration()
         bottomSheet.setContentView(container)
 
         var bars = Insets.NONE
@@ -462,7 +422,6 @@ class EmojiSheetModule : Module() {
             WindowCompat.setDecorFitsSystemWindows(window, false)
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
         }
-        bottomSheet.window?.setDimAmount(backdropOpacity)
 
         pickerView.setSheetExpanded(initialState == BottomSheetBehavior.STATE_EXPANDED)
         bottomSheet.behavior.apply {
@@ -571,6 +530,32 @@ class EmojiSheetModule : Module() {
                 }
             })
             .start()
+    }
+
+    private fun customTheme(options: Map<String, Any>): EmojiSheetTheme {
+        fun color(key: String) = parseColor(options[key] as? String)
+
+        val defaults = EmojiSheetTheme.light
+        val background = color("backgroundColor") ?: defaults.backgroundColor
+        val secondary = color("textSecondaryColor") ?: defaults.textSecondaryColor
+        val accent = color("accentColor") ?: defaults.accentColor
+        val divider = color("dividerColor") ?: defaults.dividerColor
+        return defaults.copy(
+            backgroundColor = background,
+            searchBarBackgroundColor = color("searchBarBackgroundColor") ?: defaults.searchBarBackgroundColor,
+            textColor = color("textColor") ?: defaults.textColor,
+            textSecondaryColor = secondary,
+            dividerColor = divider,
+            accentColor = accent,
+            categoryIconColor = color("categoryIconColor") ?: secondary,
+            categoryActiveIconColor = color("categoryActiveIconColor") ?: accent,
+            categoryActiveBackgroundColor = color("categoryActiveBackgroundColor") ?: divider,
+            handleColor = color("handleColor") ?: defaults.handleColor,
+            categoryBarBackgroundColor = color("categoryBarBackgroundColor") ?: background,
+            searchTextColor = color("searchTextColor"),
+            placeholderTextColor = color("placeholderTextColor"),
+            selectionColor = color("selectionColor")
+        )
     }
 
     private fun parseColor(hex: String?): Int? {
