@@ -43,17 +43,67 @@ class EmojiGridAdapter(
 
     sealed class ListItem {
         data class Header(val title: String, val categoryKey: String) : ListItem()
-        data class Emoji(val entry: EmojiItem, val displayEmoji: String) : ListItem()
+        data class Emoji(val entry: EmojiItem) : ListItem()
     }
 
-    private var items: List<ListItem> = emptyList()
+    private var items = mutableListOf<ListItem>()
     private var sectionPositions: List<Int> = emptyList()
+    private var tones: Map<String, *> = emptyMap<String, Int>()
 
     fun setItems(newItems: List<ListItem>, sections: List<Int>) {
-        items = newItems
+        items = newItems.toMutableList()
         sectionPositions = sections
         notifyDataSetChanged()
     }
+
+    fun updateTones(snapshot: Map<String, *>) {
+        val previous = tones
+        if (previous == snapshot) return
+        tones = snapshot
+        items.forEachIndexed { index, row ->
+            if (row is ListItem.Emoji && previous[row.entry.id] != snapshot[row.entry.id]) {
+                notifyItemChanged(index, Unit)
+            }
+        }
+    }
+
+    private fun displayEmoji(item: EmojiItem): String {
+        val tone = tones[item.id] as? Int ?: return item.emoji
+        return item.applyingSkinTone(tone)
+    }
+
+    // Recents are always a prefix. Keep the remaining rows bound and shift only their header offsets.
+    fun updateRecents(header: ListItem.Header, entries: List<EmojiItem>): Boolean {
+        val oldSize = if ((items.firstOrNull() as? ListItem.Header)?.categoryKey == header.categoryKey) {
+            sectionPositions.getOrNull(1) ?: items.size
+        } else 0
+        val rows = buildList<ListItem> {
+            if (entries.isNotEmpty()) add(header)
+            entries.forEach { add(ListItem.Emoji(it)) }
+        }
+        if (items.subList(0, oldSize) == rows) return false
+
+        val delta = rows.size - oldSize
+        sectionPositions = buildList {
+            if (rows.isNotEmpty()) add(0)
+            for (position in sectionPositions) {
+                if (position >= oldSize) add(position + delta)
+            }
+        }
+        val common = minOf(oldSize, rows.size)
+        for (index in 0 until common) items[index] = rows[index]
+        if (delta > 0) {
+            items.addAll(common, rows.subList(common, rows.size))
+            notifyItemRangeInserted(common, delta)
+        } else if (delta < 0) {
+            items.subList(common, oldSize).clear()
+            notifyItemRangeRemoved(common, -delta)
+        }
+        if (common > 0) notifyItemRangeChanged(0, common, Unit)
+        return true
+    }
+
+    fun headers() = sectionPositions.map { items[it] as ListItem.Header }
 
     fun getSectionPositions(): List<Int> = sectionPositions
 
@@ -124,7 +174,7 @@ class EmojiGridAdapter(
                 h.container.animate().cancel()
                 h.container.scaleX = 1f
                 h.container.scaleY = 1f
-                h.textView.text = item.displayEmoji
+                h.textView.text = displayEmoji(item.entry)
                 h.container.contentDescription = item.entry.name
                 h.container.isHapticFeedbackEnabled = enableHaptics
                 h.textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, emojiTextSize)
@@ -141,7 +191,7 @@ class EmojiGridAdapter(
                             view.animate().scaleX(1f).scaleY(1f).setDuration(80).start()
                         }.start()
                     }
-                    onEmojiClick(item.entry, item.displayEmoji)
+                    onEmojiClick(item.entry, displayEmoji(item.entry))
                 }
                 if (item.entry.toneEnabled && enableSkinTones) {
                     h.container.setOnLongClickListener { view ->

@@ -1,7 +1,6 @@
 package expo.community.modules.emojisheet
 
 import android.content.Context
-import android.content.SharedPreferences
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
@@ -29,25 +28,40 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.Collections
+import java.util.WeakHashMap
 import kotlin.math.abs
 
 class EmojiSheetUIView(context: Context) : LinearLayout(context) {
 
     companion object {
         private const val DEFAULT_NO_RESULTS_TEXT = "No emojis found"
-        private const val FREQ_PREFS = "emoji_sheet_frequently_used"
-        private const val FREQ_COUNT_SUFFIX = "_count"
-        private const val FREQ_DAY_SUFFIX = "_day"
-        private const val FREQ_TIME_SUFFIX = "_time"
+        private val mountedPickers = Collections.newSetFromMap(WeakHashMap<EmojiSheetUIView, Boolean>())
+
+        fun clearRecents(context: Context) {
+            context.getSharedPreferences(EmojiRecents.PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+            mountedPickers.toList().forEach { it.refreshRecents() }
+        }
+
+        fun clearSkinTonePreferences(context: Context) {
+            EmojiSkinTonePicker.getPrefs(context).edit().clear().apply()
+            mountedPickers.toList().forEach { it.refreshSkinTones() }
+        }
+
+        private class Catalog(val categories: List<EmojiCategory>, val keywords: Map<String, List<String>>) {
+            val itemsById = categories.asSequence().flatMap { it.data }.associateBy { it.id }
+        }
+
         private val cacheScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         private val cacheMutex = Mutex()
         @Volatile
-        private var cachedData: Pair<List<EmojiCategory>, Map<String, List<String>>>? = null
+        private var cachedData: Catalog? = null
 
         fun warmCache(context: Context) {
             val appContext = context.applicationContext
             cacheScope.launch {
-                appContext.getSharedPreferences(FREQ_PREFS, Context.MODE_PRIVATE).all
+                appContext.getSharedPreferences(EmojiRecents.PREFS, Context.MODE_PRIVATE).all
+                EmojiSkinTonePicker.getPrefs(appContext).all
             }
             if (cachedData != null) return
             cacheScope.launch {
@@ -55,7 +69,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
             }
         }
 
-        private suspend fun loadCachedData(context: Context): Pair<List<EmojiCategory>, Map<String, List<String>>> {
+        private suspend fun loadCachedData(context: Context): Catalog {
             cachedData?.let { return it }
 
             return cacheMutex.withLock {
@@ -64,13 +78,13 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
                 try {
                     val categories = EmojiData.loadCategories(context)
                     val keywords = loadAllKeywords(context)
-                    Pair(categories, keywords).also { cachedData = it }
+                    Catalog(categories, keywords).also { cachedData = it }
                 } catch (e: Exception) {
                     // Degrade to an empty data set instead of throwing an uncaught
                     // coroutine exception (which would crash the app). Not cached, so a
                     // later attempt can still succeed. Mirrors iOS, which returns [].
                     android.util.Log.e("EmojiSheet", "Failed to load emoji data", e)
-                    Pair(emptyList(), emptyMap())
+                    Catalog(emptyList(), emptyMap())
                 }
             }
         }
@@ -137,6 +151,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
 
     private var currentTheme = EmojiSheetTheme.light
     private var allCategories: List<EmojiCategory> = emptyList()
+    private var itemsById: Map<String, EmojiItem> = emptyMap()
     // Values are normalized once at load time so search scoring only compares strings.
     private var localizedKeywords: Map<String, List<String>> = emptyMap()
 
@@ -586,10 +601,9 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
             val data = withContext(Dispatchers.Default) {
                 loadCachedData(appContext)
             }
-            val categories = data.first
-            val keywords = data.second
-            allCategories = categories
-            localizedKeywords = keywords
+            allCategories = data.categories
+            localizedKeywords = data.keywords
+            itemsById = data.itemsById
             val query = searchBar.query
             if (query.isEmpty() && !isSearchActive) buildAndSetItems() else onSearch(query)
         }
@@ -650,13 +664,12 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
             sectionPositions.add(items.size)
             items.add(header)
             for (emoji in entries) {
-                items.add(gridEmoji(emoji))
+                items.add(EmojiGridAdapter.ListItem.Emoji(emoji))
             }
         }
 
         if (showRecents) {
-            val freq = getFrequentlyUsed().filter { it.id !in excludeEmojis }
-            addSection("frequently_used", freq)
+            addSection("frequently_used", recentItems())
         }
         for (cat in allCategories) {
             addSection(cat.title, cat.data.filter { it.id !in excludeEmojis })
@@ -664,12 +677,6 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
 
         categoryStrip.setCategories(headers)
         setGridItems(items, sectionPositions)
-    }
-
-    private fun gridEmoji(item: EmojiItem): EmojiGridAdapter.ListItem.Emoji {
-        val tone = if (item.toneEnabled) EmojiSkinTonePicker.getSavedTone(context, item.id) else null
-        val displayEmoji = if (tone != null) item.applyingSkinTone(tone) else item.emoji
-        return EmojiGridAdapter.ListItem.Emoji(item, displayEmoji)
     }
 
     private fun scrollToCategory(index: Int) {
@@ -726,7 +733,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
                         if (emoji.id in exclude) continue
                         val score = relevanceScore(emoji, normalizedQueryVariants, keywords)
                         if (score > 0) {
-                            scored.add(gridEmoji(emoji) to score)
+                            scored.add(EmojiGridAdapter.ListItem.Emoji(emoji) to score)
                         }
                     }
                 }
@@ -756,81 +763,56 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     }
 
     private fun handleEmojiClick(item: EmojiItem, displayEmoji: String) {
-        trackFrequentlyUsed(item.id)
-        refreshVisibleItemsAfterUsage()
+        selectEmoji(item, displayEmoji, toneChanged = false)
+    }
+
+    private fun selectEmoji(item: EmojiItem, displayEmoji: String, toneChanged: Boolean) {
+        context.getSharedPreferences(EmojiRecents.PREFS, Context.MODE_PRIVATE).edit()
+            .putLong(EmojiRecents.timeKey(item.id), System.currentTimeMillis())
+            .apply()
         onEmojiSelected?.invoke(mapOf("emoji" to displayEmoji, "name" to item.name, "id" to item.id))
+        for (picker in mountedPickers.toList()) {
+            if (picker === this && isModal) continue
+            picker.refreshRecents()
+            if (toneChanged) picker.refreshSkinTones()
+        }
     }
 
     private fun showSkinTonePicker(anchorView: View, item: EmojiItem) {
         if (!enableSkinTones || !item.toneEnabled || item.id in excludeEmojis) return
         tonePopup?.dismiss()
         val picker = EmojiSkinTonePicker(context, currentTheme, enableHaptics) { selectedEmoji ->
-            handleEmojiClick(item, selectedEmoji)
+            selectEmoji(item, selectedEmoji, toneChanged = true)
         }
         val popup = picker.show(anchorView, item) ?: return
         tonePopup = popup
         popup.setOnDismissListener { if (tonePopup === popup) tonePopup = null }
     }
 
-    // --- Frequently Used ---
-
-    private fun getFreqPrefs(): SharedPreferences =
-        context.getSharedPreferences(FREQ_PREFS, Context.MODE_PRIVATE)
-
-    private fun trackFrequentlyUsed(emojiId: String) {
-        val prefs = getFreqPrefs()
-        val currentCount = prefs.getInt(emojiId + FREQ_COUNT_SUFFIX, 0)
-        prefs.edit()
-            .putInt(emojiId + FREQ_COUNT_SUFFIX, currentCount + 1)
-            .putLong(emojiId + FREQ_DAY_SUFFIX, getStartOfDayMillis())
-            .putLong(emojiId + FREQ_TIME_SUFFIX, System.currentTimeMillis())
-            .apply()
+    private fun recentItems(): List<EmojiItem> {
+        val history = context.getSharedPreferences(EmojiRecents.PREFS, Context.MODE_PRIVATE).all
+        return EmojiRecents.items(history, itemsById, excludeEmojis, recentLimit)
     }
 
-    private fun getFrequentlyUsed(): List<EmojiItem> {
-        val prefs = getFreqPrefs()
-        val all = prefs.all
-
-        val entries = mutableListOf<Triple<String, Int, Long>>()
-        val seen = mutableSetOf<String>()
-
-        for ((key, value) in all) {
-            if (key.endsWith(FREQ_COUNT_SUFFIX)) {
-                val emojiId = key.removeSuffix(FREQ_COUNT_SUFFIX)
-                if (seen.add(emojiId)) {
-                    val count = value as? Int ?: 0
-                    val lastUsed = prefs.getLong(emojiId + FREQ_TIME_SUFFIX, 0)
-                    entries.add(Triple(emojiId, count, lastUsed))
-                }
-            }
+    private fun refreshRecents() {
+        if (!showRecents || isSearchActive || allCategories.isEmpty()) return
+        val key = "frequently_used"
+        val header = EmojiGridAdapter.ListItem.Header(EmojiData.displayName(key, categoryNames), key)
+        val atTop = !recyclerView.canScrollVertically(-1)
+        if (!gridAdapter.updateRecents(header, recentItems())) return
+        tonePopup?.dismiss()
+        categoryStrip.setCategories(gridAdapter.headers())
+        stickyHeaderDecoration.invalidateCache()
+        recyclerView.invalidateItemDecorations()
+        if (atTop) {
+            gridLayoutManager.scrollToPositionWithOffset(0, 0)
+            categoryStrip.setSelectedCategory(0)
         }
-
-        entries.sortWith(
-            compareByDescending<Triple<String, Int, Long>> {
-                prefs.getLong(it.first + FREQ_DAY_SUFFIX, 0)
-            }
-                .thenByDescending { it.third }
-                .thenBy { it.first }
-        )
-
-        val top = entries.take(recentLimit)
-
-        val emojiMap = mutableMapOf<String, EmojiItem>()
-        for (cat in allCategories) {
-            for (emoji in cat.data) {
-                emojiMap[emoji.id] = emoji
-            }
-        }
-
-        return top.mapNotNull { (id, _, _) -> emojiMap[id] }
     }
 
-    private fun refreshVisibleItemsAfterUsage() {
-        if (currentSearchQuery.isBlank()) {
-            buildAndSetItems()
-        } else {
-            onSearch(currentSearchQuery)
-        }
+    private fun refreshSkinTones() {
+        tonePopup?.dismiss()
+        gridAdapter.updateTones(EmojiSkinTonePicker.getPrefs(context).all)
     }
 
     private fun stripVariationSelectors(emoji: String): String {
@@ -884,17 +866,9 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         return 0
     }
 
-    private fun getStartOfDayMillis(): Long {
-        val calendar = java.util.Calendar.getInstance()
-        calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
-        calendar.set(java.util.Calendar.MINUTE, 0)
-        calendar.set(java.util.Calendar.SECOND, 0)
-        calendar.set(java.util.Calendar.MILLISECOND, 0)
-        return calendar.timeInMillis
-    }
-
     override fun onDetachedFromWindow() {
         tonePopup?.dismiss()
+        mountedPickers.remove(this)
         if (!isModal) {
             viewTreeObserver.removeOnPreDrawListener(updateEmbeddedInsets)
         }
@@ -906,6 +880,9 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        mountedPickers.add(this)
+        refreshSkinTones()
+        refreshRecents()
         if (!viewScope.isActive) {
             viewScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
             // A detach cancels both the field debounce and any active search. Keep

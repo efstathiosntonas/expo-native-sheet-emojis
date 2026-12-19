@@ -27,12 +27,6 @@ class EmojiSkinTonePicker(
         fun getPrefs(context: Context): SharedPreferences =
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-        fun getSavedTone(context: Context, emojiId: String): Int? {
-            val prefs = getPrefs(context)
-            val value = prefs.getInt(emojiId, -1)
-            return if (value == -1) null else value
-        }
-
         fun saveTone(context: Context, emojiId: String, toneCodePoint: Int) {
             getPrefs(context).edit().putInt(emojiId, toneCodePoint).apply()
         }

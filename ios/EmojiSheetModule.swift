@@ -44,16 +44,14 @@ public class EmojiSheetModule: Module {
         .runOnQueue(DispatchQueue.main)
 
         AsyncFunction("clearRecents") {
-            UserDefaults.standard.removeObject(forKey: "EmojiSheet_FrequentlyUsed")
+            EmojiSheetUIView.clearRecents()
         }
+        .runOnQueue(DispatchQueue.main)
 
         AsyncFunction("clearSkinTonePreferences") {
-            let defaults = UserDefaults.standard
-            let allKeys = defaults.dictionaryRepresentation().keys
-            for key in allKeys where key.hasPrefix("EmojiSkinTone_") {
-                defaults.removeObject(forKey: key)
-            }
+            EmojiSheetUIView.clearSkinTonePreferences()
         }
+        .runOnQueue(DispatchQueue.main)
 
         View(EmojiSheetContentView.self) {
             Prop("theme") { (view, theme: String?) in

@@ -76,16 +76,12 @@ class EmojiSheetModule : Module() {
             }.runOnQueue(Queues.MAIN)
 
             AsyncFunction("clearRecents") {
-                appContext.reactContext
-                    ?.getSharedPreferences("emoji_sheet_frequently_used", android.content.Context.MODE_PRIVATE)
-                    ?.edit()?.clear()?.apply()
-            }
+                appContext.reactContext?.let { EmojiSheetUIView.clearRecents(it) }
+            }.runOnQueue(Queues.MAIN)
 
             AsyncFunction("clearSkinTonePreferences") {
-                appContext.reactContext
-                    ?.getSharedPreferences("emoji_sheet_skin_tones", android.content.Context.MODE_PRIVATE)
-                    ?.edit()?.clear()?.apply()
-            }
+                appContext.reactContext?.let { EmojiSheetUIView.clearSkinTonePreferences(it) }
+            }.runOnQueue(Queues.MAIN)
 
             View(EmojiSheetContentView::class) {
                 Prop("theme") { view: EmojiSheetContentView, theme: String? ->
