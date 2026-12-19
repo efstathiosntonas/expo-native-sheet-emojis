@@ -123,6 +123,8 @@ class EmojiSheetUIView: UIView,
     private var searchGeneration: Int = 0
     private var baseGridBottomInset: CGFloat = 0
     private var keyboardGridBottomInset: CGFloat = 0
+    private var keyboardFrameInScreen: CGRect?
+    private var keyboardTracking: CADisplayLink?
 
     private let searchBar = EmojiSearchBar()
     private let categoryStrip = EmojiCategoryStrip()
@@ -158,13 +160,17 @@ class EmojiSheetUIView: UIView,
         loadTask?.cancel()
         searchTask?.cancel()
         NotificationCenter.default.removeObserver(self)
+        keyboardTracking?.invalidate()
     }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window == nil {
             Self.mountedPickers.remove(self)
+            stopTrackingKeyboard()
         } else {
+            updateEmbeddedKeyboardInset()
+            startTrackingKeyboardIfNeeded()
             refreshSystemTheme()
             Self.mountedPickers.add(self)
             if !allSections.isEmpty {
@@ -341,22 +347,45 @@ class EmojiSheetUIView: UIView,
     }
 
     @objc private func keyboardWillChangeFrame(_ notification: Notification) {
-        guard
-            let screen = window?.windowScene?.screen,
-            let keyboardFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
-        else { return }
-
-        let keyboardFrameInView = convert(keyboardFrame, from: screen.coordinateSpace)
-        let overlap = bounds.intersection(keyboardFrameInView).height
-        keyboardGridBottomInset = overlap > 0
-            ? max(0, overlap - safeAreaInsets.bottom) + LayoutConstants.keyboardBottomSpacing
-            : 0
-        applyGridBottomInset(animatedWith: notification)
+        guard let keyboardFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else {
+            return
+        }
+        keyboardFrameInScreen = keyboardFrame
+        updateEmbeddedKeyboardInset(animatedWith: notification)
+        startTrackingKeyboardIfNeeded()
     }
 
     @objc private func keyboardWillHide(_ notification: Notification) {
+        keyboardFrameInScreen = nil
+        stopTrackingKeyboard()
         keyboardGridBottomInset = 0
         applyGridBottomInset(animatedWith: notification)
+    }
+
+    fileprivate func updateEmbeddedKeyboardInset(animatedWith notification: Notification? = nil) {
+        guard let keyboardFrame = keyboardFrameInScreen, let screen = window?.windowScene?.screen else { return }
+        let inset = EmojiKeyboardInset.gridBottomInset(
+            keyboardFrame: gridView.convert(keyboardFrame, from: screen.coordinateSpace),
+            gridBounds: gridView.bounds,
+            systemBottomInset: gridView.systemBottomInset,
+            spacing: LayoutConstants.keyboardBottomSpacing
+        )
+        guard notification != nil || inset != keyboardGridBottomInset else { return }
+        keyboardGridBottomInset = inset
+        applyGridBottomInset(animatedWith: notification)
+    }
+
+    private func startTrackingKeyboardIfNeeded() {
+        guard keyboardTracking == nil, keyboardFrameInScreen != nil, window != nil else { return }
+        let target = KeyboardTrackingTarget(view: self)
+        let link = CADisplayLink(target: target, selector: #selector(KeyboardTrackingTarget.tick))
+        link.add(to: .main, forMode: .common)
+        keyboardTracking = link
+    }
+
+    private func stopTrackingKeyboard() {
+        keyboardTracking?.invalidate()
+        keyboardTracking = nil
     }
 
     private func applyGridBottomInset(animatedWith notification: Notification? = nil) {
@@ -826,5 +855,18 @@ class EmojiSheetUIView: UIView,
 
     func gridView(_ gridView: EmojiGridView, didScrollToSectionAt index: Int) {
         categoryStrip.selectCategory(at: index)
+    }
+}
+
+@MainActor
+private final class KeyboardTrackingTarget: NSObject {
+    weak var view: EmojiSheetUIView?
+
+    init(view: EmojiSheetUIView) {
+        self.view = view
+    }
+
+    @objc func tick() {
+        view?.updateEmbeddedKeyboardInset()
     }
 }

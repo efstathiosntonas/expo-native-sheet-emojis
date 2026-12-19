@@ -265,6 +265,10 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
         collectionView.verticalScrollIndicatorInsets.bottom = inset
     }
 
+    var systemBottomInset: CGFloat {
+        collectionView.adjustedContentInset.bottom - collectionView.contentInset.bottom
+    }
+
     // MARK: - Skin Tone Helpers
 
     private func displayEmoji(for item: EmojiItem) -> String {
