@@ -105,7 +105,11 @@ class EmojiSkinTonePicker(
         for (i in 0 until container.childCount) {
             val (variantEmoji, toneCodePoint) = variants[i]
             (container.getChildAt(i) as View).setOnClickListener { view ->
-                if (!popup.isShowing || !anchorView.isAttachedToWindow) return@setOnClickListener
+                if (!popup.isShowing) return@setOnClickListener
+                if (!anchorView.isAttachedToWindow) {
+                    popup.dismiss()
+                    return@setOnClickListener
+                }
                 if (enableHaptics) {
                     view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
                 }

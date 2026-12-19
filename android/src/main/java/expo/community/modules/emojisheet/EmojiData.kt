@@ -121,6 +121,10 @@ object EmojiData {
             .toList()
     }
 
+    // The legacy keycap ID excluded both # and *.
+    internal fun effectiveExclusions(ids: Set<String>): Set<String> =
+        if ("keycap" in ids && "keycap_asterisk" !in ids) ids + "keycap_asterisk" else ids
+
     fun displayName(categoryTitle: String, customNames: Map<String, String>? = null): String {
         customNames?.get(categoryTitle)?.let { return it }
         return categoryDisplayNames[categoryTitle] ?: categoryTitle.replace("_", " ")

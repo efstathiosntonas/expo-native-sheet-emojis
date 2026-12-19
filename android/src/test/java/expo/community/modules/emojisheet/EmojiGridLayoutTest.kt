@@ -33,6 +33,16 @@ class EmojiGridLayoutTest {
     }
 
     @Test
+    fun keycapExclusionsCompareByTheirEffectiveIds() {
+        val legacy = EmojiData.effectiveExclusions(setOf("keycap", "wave"))
+        assertEquals(setOf("keycap", "keycap_asterisk", "wave"), legacy)
+        assertEquals(legacy, EmojiData.effectiveExclusions(listOf("wave", "keycap", "wave").toSet()))
+        assertEquals(legacy, EmojiData.effectiveExclusions(setOf("wave", "keycap_asterisk", "keycap")))
+        assertEquals(setOf("keycap_asterisk"), EmojiData.effectiveExclusions(setOf("keycap_asterisk")))
+        assertTrue(EmojiData.effectiveExclusions(emptySet()).isEmpty())
+    }
+
+    @Test
     fun resultTitleUsesThePublicKeyAndRestoresTheDefault() {
         val names = mapOf("search_results" to "Résultats")
         assertEquals("Résultats", EmojiData.displayName("search_results", names))

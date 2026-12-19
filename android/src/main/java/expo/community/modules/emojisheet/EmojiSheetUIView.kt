@@ -131,8 +131,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     @Volatile
     var excludeEmojis: Set<String> = emptySet()
         set(value) {
-            // The legacy keycap ID excluded both # and *.
-            field = if ("keycap" in value) value + "keycap_asterisk" else value
+            field = EmojiData.effectiveExclusions(value)
         }
 
     private var currentTheme = EmojiSheetTheme.light
@@ -442,6 +441,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
      * category-bar hierarchy is only moved when the target position actually changes.
      */
     fun applyConfiguration() {
+        if (gridLayoutManager.spanCount != columns) tonePopup?.dismiss()
         // Update grid adapter settings (idempotent — safe on every call)
         gridAdapter.spanCount = columns
         gridAdapter.configureCells(emojiSize, enableSkinTones, enableHaptics, enableAnimations)
@@ -771,7 +771,16 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         }
         val popup = picker.show(anchorView, item) ?: return
         tonePopup = popup
-        popup.setOnDismissListener { if (tonePopup === popup) tonePopup = null }
+        // The popup belongs to the window, so recycling its anchor won't close it automatically.
+        val listener = object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) = Unit
+            override fun onViewDetachedFromWindow(view: View) = popup.dismiss()
+        }
+        anchorView.addOnAttachStateChangeListener(listener)
+        popup.setOnDismissListener {
+            anchorView.removeOnAttachStateChangeListener(listener)
+            if (tonePopup === popup) tonePopup = null
+        }
     }
 
     // --- Frequently Used ---

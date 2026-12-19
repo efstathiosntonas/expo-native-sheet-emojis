@@ -1,5 +1,13 @@
 import UIKit
 
+private final class ToneScrollView: UIScrollView {
+    override func touchesShouldCancel(in view: UIView) -> Bool {
+        // A drag can start on any choice, including the buttons at either edge.
+        if view is UIButton { return true }
+        return super.touchesShouldCancel(in: view)
+    }
+}
+
 class EmojiSkinTonePicker: UIView {
     static let contentWidth: CGFloat = 6 * 48 + 16
     var onEmojiSelected: ((_ emoji: String, _ modifier: String?) -> Void)?
@@ -32,7 +40,7 @@ class EmojiSkinTonePicker: UIView {
         stackView.distribution = .fillEqually
         stackView.alignment = .center
         stackView.spacing = 2
-        let scroll = UIScrollView()
+        let scroll = ToneScrollView()
         scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.contentInsetAdjustmentBehavior = .never
         scroll.delaysContentTouches = false

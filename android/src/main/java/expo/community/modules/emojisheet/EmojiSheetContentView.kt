@@ -130,9 +130,8 @@ class EmojiSheetContentView(
     }
 
     fun updateExcludeEmojis(ids: List<String>) {
-        val excluded = ids.toSet()
-        if (pickerView.excludeEmojis == excluded) return
-        pickerView.excludeEmojis = excluded
-        needsGridRebuild = true
+        val previous = pickerView.excludeEmojis
+        pickerView.excludeEmojis = ids.toSet()
+        if (pickerView.excludeEmojis != previous) needsGridRebuild = true
     }
 }

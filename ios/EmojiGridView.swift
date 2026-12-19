@@ -355,7 +355,6 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
 
     private func showSkinTonePicker(for item: EmojiItem, at indexPath: IndexPath) {
         guard enableSkinTones, item.toneEnabled, window != nil else { return }
-        guard enableSkinTones, item.toneEnabled else { return }
         dismissSkinTonePicker()
 
         guard let cell = collectionView.cellForItem(at: indexPath) else { return }
