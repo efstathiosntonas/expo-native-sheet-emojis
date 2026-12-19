@@ -323,6 +323,11 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
                         startedAtTop = !rv.canScrollVertically(-1)
                         downX = e.rawX
                         downY = e.rawY
+                        // Material can intercept the first MOVE before the grid
+                        // can distinguish scrolling from a pull at the top.
+                        if (isSheetExpanded) {
+                            rv.parent?.requestDisallowInterceptTouchEvent(true)
+                        }
                         if (isSheetExpansionInProgress) rv.stopScroll()
                     }
                     MotionEvent.ACTION_MOVE -> {
@@ -341,9 +346,6 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
                         if (allowDismissGesture && isSheetExpanded && dy > 0f &&
                             startedAtTop && !rv.canScrollVertically(-1)
                         ) {
-                            // Claim the pull before RecyclerView can move the same
-                            // sheet through nested scrolling. Keep the 24dp dead zone.
-                            rv.parent?.requestDisallowInterceptTouchEvent(true)
                             velocity = VelocityTracker.obtain()
                             updatePull(e)
                             return true
