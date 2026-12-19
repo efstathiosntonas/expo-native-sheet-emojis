@@ -17,6 +17,9 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.core.view.AccessibilityDelegateCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 
 @SuppressLint("ViewConstructor")
 class EmojiSearchBar(
@@ -24,10 +27,6 @@ class EmojiSearchBar(
     private val onSearchChanged: (query: String) -> Unit,
     private val onFocusChanged: ((Boolean) -> Unit)? = null
 ) : FrameLayout(context) {
-
-    private companion object {
-        const val DEFAULT_HINT = "Search emoji"
-    }
 
     private val searchIcon: ImageView
     private val editText: EditText
@@ -70,7 +69,7 @@ class EmojiSearchBar(
 
         editText = EditText(context).apply {
             setBackgroundColor(0x00000000)
-            hint = DEFAULT_HINT
+            hint = EmojiLabels.DEFAULT_SEARCH_HINT
             setSingleLine(true)
             textDirection = View.TEXT_DIRECTION_LOCALE
             textAlignment = View.TEXT_ALIGNMENT_VIEW_START
@@ -82,6 +81,19 @@ class EmojiSearchBar(
             layoutParams = etLp
         }
         addView(editText)
+
+        ViewCompat.setAccessibilityDelegate(editText, object : AccessibilityDelegateCompat() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                val fallback = EmojiLabels.searchHintFallback(editText.hint) ?: return
+                info.hintText = fallback
+                // Mirror EditText's empty state without overriding the user's query.
+                if (editText.text.isNullOrEmpty()) {
+                    info.text = fallback
+                    info.isShowingHintText = true
+                }
+            }
+        })
 
         // Add the clear button after the EditText so it stays on top and wins taps.
         clearButton = TextView(context).apply {
@@ -139,7 +151,7 @@ class EmojiSearchBar(
     }
 
     fun setHint(text: String?) {
-        editText.hint = text ?: DEFAULT_HINT
+        editText.hint = text ?: EmojiLabels.DEFAULT_SEARCH_HINT
     }
 
     fun clearSearch() {

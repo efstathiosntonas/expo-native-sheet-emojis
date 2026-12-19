@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewTreeObserver
 import android.view.View
@@ -40,14 +41,26 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         private const val DEFAULT_NO_RESULTS_TEXT = "No emojis found"
         private val mountedPickers = Collections.newSetFromMap(WeakHashMap<EmojiSheetUIView, Boolean>())
 
-        fun clearRecents(context: Context) {
-            context.getSharedPreferences(EmojiRecents.PREFS, Context.MODE_PRIVATE).edit().clear().apply()
-            mountedPickers.toList().forEach { it.refreshRecents() }
+        private val preferenceLoader = EmojiPreferenceLoader()
+
+        private suspend fun ensurePreferencesLoaded(context: Context) {
+            val appContext = context.applicationContext
+            preferenceLoader.ensureLoaded {
+                appContext.getSharedPreferences(EmojiRecents.PREFS, Context.MODE_PRIVATE).all
+                EmojiSkinTonePicker.getPrefs(appContext).all
+            }
         }
 
-        fun clearSkinTonePreferences(context: Context) {
+        suspend fun clearRecents(context: Context) {
+            ensurePreferencesLoaded(context)
+            context.getSharedPreferences(EmojiRecents.PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+            mountedPickers.toList().forEach { it.refreshRecents(emptyList()) }
+        }
+
+        suspend fun clearSkinTonePreferences(context: Context) {
+            ensurePreferencesLoaded(context)
             EmojiSkinTonePicker.getPrefs(context).edit().clear().apply()
-            mountedPickers.toList().forEach { it.refreshSkinTones() }
+            mountedPickers.toList().forEach { it.refreshSkinTones(emptyMap<String, Int>()) }
         }
 
         private class Catalog(val categories: List<EmojiCategory>, val keywords: Map<String, List<String>>) {
@@ -61,10 +74,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
 
         fun warmCache(context: Context) {
             val appContext = context.applicationContext
-            cacheScope.launch {
-                appContext.getSharedPreferences(EmojiRecents.PREFS, Context.MODE_PRIVATE).all
-                EmojiSkinTonePicker.getPrefs(appContext).all
-            }
+            cacheScope.launch { ensurePreferencesLoaded(appContext) }
             if (cachedData != null) return
             cacheScope.launch {
                 loadCachedData(appContext)
@@ -119,8 +129,10 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     var onEmojiSelected: ((Map<String, Any>) -> Unit)? = null
     var onSearchFocused: ((Boolean) -> Unit)? = null
     // Configurable properties
-    var columns: Int = 7
-    var emojiSize: Float = 32f
+    var columns = PickerInputs.columns()
+        set(value) { field = PickerInputs.columns(value) }
+    var emojiSize = PickerInputs.emojiSize()
+        set(value) { field = PickerInputs.emojiSize(value) }
     var showSearch: Boolean = true
         set(value) {
             if (field == value) return
@@ -136,7 +148,8 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         }
     var enableHaptics: Boolean = true
     var enableAnimations: Boolean = false
-    var recentLimit: Int = 30
+    var recentLimit = PickerInputs.recentLimit()
+        set(value) { field = PickerInputs.recentLimit(value) }
     var categoryBarPosition: String = "top"
     var layoutDirectionProp: String = "auto"
         set(value) {
@@ -147,8 +160,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     @Volatile
     var excludeEmojis: Set<String> = emptySet()
         set(value) {
-            // The legacy keycap ID excluded both # and *.
-            field = if ("keycap" in value) value + "keycap_asterisk" else value
+            field = EmojiData.effectiveExclusions(value)
         }
 
     var onThemeChanged: ((EmojiSheetTheme) -> Unit)? = null
@@ -171,11 +183,19 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     private var isSearchActive = false
     private var bottomPillContainer: View? = null
     private var bottomBarWrapper: FrameLayout? = null
-    private var suppressCategorySync = false
+    private val categorySync = GridCategorySync(::syncVisibleCategory)
     private var currentSearchQuery = ""
     private var isModal = false
-    private var isSheetExpanded = false
-    private var isSheetExpansionInProgress = false
+    internal var sheetGestureState = SheetGestureState.COMPACT
+        set(value) {
+            if (value == field) return
+            field = value
+            if (value == SheetGestureState.MOVING) recyclerView.stopScroll()
+            if (!value.acceptsInput) {
+                cancelPendingInputEvents()
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            }
+        }
     private var hasSearchFocus = false
     private var keyboardVisible = false
     private var embeddedImeBottom = 0
@@ -238,6 +258,8 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
             }
         }.apply {
             layoutManager = gridLayoutManager
+            // Structural fades expose invisible click targets. Cell tap feedback is independent.
+            itemAnimator = null
             adapter = gridAdapter
             addItemDecoration(stickyHeaderDecoration)
             setHasFixedSize(false)
@@ -253,14 +275,10 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
 
         recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
-                if (suppressCategorySync || isSearchActive) return
-                val firstVisible = gridLayoutManager.findFirstVisibleItemPosition()
-                if (firstVisible != RecyclerView.NO_POSITION) {
-                    val catIndex = gridAdapter.getCategoryIndexForPosition(firstVisible)
-                    categoryStrip.setSelectedCategory(catIndex)
-                }
+                categorySync.onScrolled()
             }
         })
+        recyclerView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> categorySync.onLayout() }
 
         // Wrap grid + empty state in a FrameLayout so they share the same space
         val density = context.resources.displayMetrics.density
@@ -325,25 +343,25 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
                         downY = e.rawY
                         // Material can intercept the first MOVE before the grid
                         // can distinguish scrolling from a pull at the top.
-                        if (isSheetExpanded) {
+                        if (sheetGestureState.protectsGridTouch(startedAtTop)) {
                             rv.parent?.requestDisallowInterceptTouchEvent(true)
                         }
-                        if (isSheetExpansionInProgress) rv.stopScroll()
+                        if (sheetGestureState == SheetGestureState.MOVING) rv.stopScroll()
                     }
                     MotionEvent.ACTION_MOVE -> {
                         if (!tracking) return false
                         val dy = e.rawY - downY
                         if (abs(dy) <= slop || abs(dy) <= abs(e.rawX - downX)) return false
                         // A tap must still reach the cell while the sheet settles.
-                        if (isSheetExpansionInProgress) return true
-                        if (!isSheetExpanded && dy < 0f) {
+                        if (sheetGestureState == SheetGestureState.MOVING) return true
+                        if (sheetGestureState == SheetGestureState.COMPACT && dy < 0f) {
                             expand()
                             return true
                         }
                         // A drag that began in the middle of the grid belongs
                         // to RecyclerView, even if it later reaches the first row.
                         tracking = false
-                        if (allowDismissGesture && isSheetExpanded && dy > 0f &&
+                        if (allowDismissGesture && sheetGestureState == SheetGestureState.EXPANDED && dy > 0f &&
                             startedAtTop && !rv.canScrollVertically(-1)
                         ) {
                             velocity = VelocityTracker.obtain()
@@ -410,19 +428,12 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         })
     }
 
-    fun setSheetExpanded(expanded: Boolean) {
-        isSheetExpanded = expanded
-        if (expanded) {
-            isSheetExpansionInProgress = false
-        }
-    }
+    // Block taps and long presses before the grid can perform feedback or save a selection.
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean =
+        !sheetGestureState.acceptsInput || super.dispatchTouchEvent(event)
 
-    fun setSheetExpansionInProgress(inProgress: Boolean) {
-        isSheetExpansionInProgress = inProgress
-        if (inProgress) {
-            recyclerView.stopScroll()
-        }
-    }
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        !sheetGestureState.acceptsInput || super.dispatchKeyEvent(event)
 
     // The dialog owns its insets. An embedded grid can sit anywhere in the
     // window, including inside content already resized or scrolled above the IME.
@@ -461,6 +472,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
      * category-bar hierarchy is only moved when the target position actually changes.
      */
     fun applyConfiguration() {
+        if (gridLayoutManager.spanCount != columns) tonePopup?.dismiss()
         // Update grid adapter settings (idempotent — safe on every call)
         gridAdapter.spanCount = columns
         gridAdapter.configureCells(emojiSize, enableSkinTones, enableHaptics, enableAnimations)
@@ -571,9 +583,10 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         updateRecyclerBottomPadding()
     }
 
-    private fun setGridItems(items: List<EmojiGridAdapter.ListItem>, sectionPositions: List<Int>) {
+    private fun setGridItems(items: MutableList<EmojiGridAdapter.ListItem>, sectionPositions: List<Int>) {
         tonePopup?.dismiss()
         gridAdapter.setItems(items, sectionPositions)
+        categorySync.onRebuild()
         stickyHeaderDecoration.invalidateCache()
         recyclerView.invalidateItemDecorations()
     }
@@ -607,6 +620,8 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
             val data = withContext(Dispatchers.Default) {
                 loadCachedData(appContext)
             }
+            ensurePreferencesLoaded(appContext)
+            refreshSkinTones(EmojiSkinTonePicker.getPrefs(appContext).all)
             allCategories = data.categories
             localizedKeywords = data.keywords
             itemsById = data.itemsById
@@ -692,8 +707,8 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
             }
         }
 
-        if (showRecents) {
-            addSection("frequently_used", recentItems())
+        if (canShowRecents) {
+            addSection("frequently_used", recentItems(orderedRecentIds()))
         }
         for (cat in allCategories) {
             addSection(cat.title, cat.data.filter { it.id !in excludeEmojis })
@@ -706,11 +721,16 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     private fun scrollToCategory(index: Int) {
         val positions = gridAdapter.getSectionPositions()
         if (index in positions.indices) {
-            suppressCategorySync = true
+            categorySync.onTabScroll()
             gridLayoutManager.scrollToPositionWithOffset(positions[index], 0)
-            recyclerView.post {
-                suppressCategorySync = false
-            }
+        }
+    }
+
+    private fun syncVisibleCategory() {
+        if (isSearchActive) return
+        val firstVisible = gridLayoutManager.findFirstVisibleItemPosition()
+        if (firstVisible != RecyclerView.NO_POSITION) {
+            categoryStrip.setSelectedCategory(gridAdapter.getCategoryIndexForPosition(firstVisible))
         }
     }
 
@@ -737,7 +757,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         isSearchActive = true
         emptyStateLabel.visibility = View.GONE
         recyclerView.visibility = View.VISIBLE
-        setGridItems(emptyList(), emptyList())
+        setGridItems(mutableListOf(), emptyList())
         recyclerView.scrollToPosition(0)
 
         val generation = ++searchGeneration
@@ -745,8 +765,9 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         val keywords = localizedKeywords
 
         val exclude = excludeEmojis
+        val header = EmojiGridAdapter.ListItem.Header(EmojiData.displayName("search_results", categoryNames), "search_results")
         searchJob = viewScope.launch {
-            val matchedItems = withContext(Dispatchers.Default) {
+            val results = withContext(Dispatchers.Default) {
                 val normalizedQueryVariants = EmojiData.normalizedSearchVariants(trimmedQuery)
                 val scored = mutableListOf<Pair<EmojiGridAdapter.ListItem.Emoji, Int>>()
 
@@ -763,25 +784,16 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
                 }
 
                 scored.sortByDescending { it.second }
-                scored.map { it.first }
+                val rows = ArrayList<EmojiGridAdapter.ListItem>(scored.size + 1)
+                if (scored.isNotEmpty()) rows.add(header)
+                scored.mapTo(rows) { it.first }
             }
 
             if (generation != searchGeneration) return@launch
 
-            val results = mutableListOf<EmojiGridAdapter.ListItem>()
-            val sectionPositions = mutableListOf<Int>()
-            if (matchedItems.isNotEmpty()) {
-                sectionPositions.add(0)
-                results.add(EmojiGridAdapter.ListItem.Header(
-                    EmojiData.displayName("search_results", categoryNames),
-                    "search_results"
-                ))
-                results.addAll(matchedItems)
-            }
-
-            emptyStateLabel.visibility = if (matchedItems.isNotEmpty()) View.GONE else View.VISIBLE
-            recyclerView.visibility = if (matchedItems.isNotEmpty()) View.VISIBLE else View.GONE
-            setGridItems(results, sectionPositions)
+            emptyStateLabel.visibility = if (results.isNotEmpty()) View.GONE else View.VISIBLE
+            recyclerView.visibility = if (results.isNotEmpty()) View.VISIBLE else View.GONE
+            setGridItems(results, if (results.isEmpty()) emptyList() else listOf(0))
             recyclerView.scrollToPosition(0)
         }
     }
@@ -795,10 +807,12 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
             .putLong(EmojiRecents.timeKey(item.id), System.currentTimeMillis())
             .apply()
         onEmojiSelected?.invoke(mapOf("emoji" to displayEmoji, "name" to item.name, "id" to item.id))
+        val recentIds by lazy(LazyThreadSafetyMode.NONE) { orderedRecentIds() }
+        val tones by lazy(LazyThreadSafetyMode.NONE) { EmojiSkinTonePicker.getPrefs(context).all }
         for (picker in mountedPickers.toList()) {
             if (picker === this && isModal) continue
-            picker.refreshRecents()
-            if (toneChanged) picker.refreshSkinTones()
+            if (picker.canShowRecents) picker.refreshRecents(recentIds)
+            if (toneChanged) picker.refreshSkinTones(tones)
         }
     }
 
@@ -810,20 +824,35 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         }
         val popup = picker.show(anchorView, item) ?: return
         tonePopup = popup
-        popup.setOnDismissListener { if (tonePopup === popup) tonePopup = null }
+        // The popup belongs to the window, so recycling its anchor won't close it automatically.
+        val listener = object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) = Unit
+            override fun onViewDetachedFromWindow(view: View) = popup.dismiss()
+        }
+        anchorView.addOnAttachStateChangeListener(listener)
+        popup.setOnDismissListener {
+            anchorView.removeOnAttachStateChangeListener(listener)
+            if (tonePopup === popup) tonePopup = null
+        }
     }
 
-    private fun recentItems(): List<EmojiItem> {
+    private val canShowRecents: Boolean
+        get() = showRecents && !isSearchActive && allCategories.isNotEmpty()
+
+    private fun orderedRecentIds(): List<String> {
         val history = context.getSharedPreferences(EmojiRecents.PREFS, Context.MODE_PRIVATE).all
-        return EmojiRecents.items(history, itemsById, excludeEmojis, recentLimit)
+        return EmojiRecents.orderedIds(history)
     }
 
-    private fun refreshRecents() {
-        if (!showRecents || isSearchActive || allCategories.isEmpty()) return
+    private fun recentItems(ids: List<String>): List<EmojiItem> =
+        EmojiRecents.items(ids, itemsById, excludeEmojis, recentLimit)
+
+    private fun refreshRecents(ids: List<String>) {
+        if (!canShowRecents) return
         val key = "frequently_used"
         val header = EmojiGridAdapter.ListItem.Header(EmojiData.displayName(key, categoryNames), key)
         val atTop = !recyclerView.canScrollVertically(-1)
-        if (!gridAdapter.updateRecents(header, recentItems())) return
+        if (!gridAdapter.updateRecents(header, recentItems(ids))) return
         tonePopup?.dismiss()
         categoryStrip.setCategories(gridAdapter.headers())
         stickyHeaderDecoration.invalidateCache()
@@ -834,9 +863,9 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         }
     }
 
-    private fun refreshSkinTones() {
+    private fun refreshSkinTones(snapshot: Map<String, *>) {
         tonePopup?.dismiss()
-        gridAdapter.updateTones(EmojiSkinTonePicker.getPrefs(context).all)
+        gridAdapter.updateTones(snapshot)
     }
 
     private fun stripVariationSelectors(emoji: String): String {
@@ -906,8 +935,11 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         super.onAttachedToWindow()
         refreshSystemTheme(resources.configuration)
         mountedPickers.add(this)
-        refreshSkinTones()
-        refreshRecents()
+        // A first load publishes the catalog only after preferences are ready.
+        if (allCategories.isNotEmpty()) {
+            refreshSkinTones(EmojiSkinTonePicker.getPrefs(context).all)
+            if (canShowRecents) refreshRecents(orderedRecentIds())
+        }
         if (!viewScope.isActive) {
             viewScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
             // A detach cancels both the field debounce and any active search. Keep

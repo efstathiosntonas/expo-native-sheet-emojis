@@ -7,7 +7,7 @@ protocol EmojiSearchBarDelegate: AnyObject {
 }
 
 class EmojiSearchBar: UIView, UITextFieldDelegate {
-    static let defaultPlaceholder = "Search emoji"
+    static let defaultPlaceholder = EmojiLabels.defaultSearchPlaceholder
     weak var delegate: EmojiSearchBarDelegate?
 
     private let containerView = UIView()
@@ -150,6 +150,7 @@ class EmojiSearchBar: UIView, UITextFieldDelegate {
 
     func setPlaceholder(_ text: String) {
         textField.placeholder = text
+        textField.accessibilityLabel = EmojiLabels.searchLabel(for: text)
         if let theme = currentTheme {
             let placeholderColor = theme.placeholderTextColor ?? theme.textSecondaryColor
             textField.attributedPlaceholder = NSAttributedString(

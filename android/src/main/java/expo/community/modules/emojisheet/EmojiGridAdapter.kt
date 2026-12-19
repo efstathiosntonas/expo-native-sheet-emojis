@@ -50,8 +50,9 @@ class EmojiGridAdapter(
     private var sectionPositions: List<Int> = emptyList()
     private var tones: Map<String, *> = emptyMap<String, Int>()
 
-    fun setItems(newItems: List<ListItem>, sections: List<Int>) {
-        items = newItems.toMutableList()
+    // The builder transfers ownership. Only this adapter may change the Recents prefix.
+    fun setItems(newItems: MutableList<ListItem>, sections: List<Int>) {
+        items = newItems
         sectionPositions = sections
         notifyDataSetChanged()
     }
@@ -166,7 +167,7 @@ class EmojiGridAdapter(
                 val h = holder as HeaderVH
                 h.textView.text = item.title
                 h.textView.setTextColor(theme.textSecondaryColor)
-                h.textView.contentDescription = item.title
+                h.textView.contentDescription = EmojiLabels.category(item.categoryKey, item.title)
             }
             is ListItem.Emoji -> {
                 val h = holder as EmojiVH

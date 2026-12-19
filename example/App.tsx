@@ -4,13 +4,21 @@ import {
   Text,
   TouchableOpacity,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   useColorScheme,
 } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { EmojiSheetModule, EmojiSheetView, lightTheme, darkTheme } from 'expo-native-sheet-emojis';
 
 export default function App() {
+  return (
+    <SafeAreaProvider>
+      <EmojiSheetExample />
+    </SafeAreaProvider>
+  );
+}
+
+function EmojiSheetExample() {
   const systemScheme = useColorScheme();
   const [themeMode, setThemeMode] = useState<'light' | 'dark' | 'system'>('system');
   const [layoutDirection, setLayoutDirection] = useState<'auto' | 'ltr' | 'rtl'>('auto');
@@ -34,17 +42,17 @@ export default function App() {
   const layoutDirectionLabel =
     layoutDirection === 'auto' ? 'Auto' : layoutDirection === 'rtl' ? 'RTL' : 'LTR';
 
-  const handlePresent = async () => {
+  const presentTopBar = async (direction: typeof layoutDirection) => {
     const result = await EmojiSheetModule.present({
       theme,
-      layoutDirection,
+      layoutDirection: direction,
       translations: {
         searchPlaceholder: 'Find an emoji...',
         noResultsText: 'Nothing found',
       },
       snapPoints: [0.5, 1.0],
       categoryBarPosition: 'top',
-      excludeEmojis: ['thumb_down'],
+      excludeEmojis: ['thumbs_down'],
     });
 
     if (!result.cancelled) {
@@ -67,24 +75,6 @@ export default function App() {
     }
   };
 
-  const handlePresentRtl = async () => {
-    const result = await EmojiSheetModule.present({
-      theme,
-      layoutDirection: 'rtl',
-      translations: {
-        searchPlaceholder: 'Find an emoji...',
-        noResultsText: 'Nothing found',
-      },
-      snapPoints: [0.5, 1.0],
-      categoryBarPosition: 'top',
-      excludeEmojis: ['thumb_down'],
-    });
-
-    if (!result.cancelled) {
-      setSelectedEmoji(result.emoji);
-    }
-  };
-
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: bg }]}>
       <ScrollView
@@ -97,7 +87,7 @@ export default function App() {
 
         <TouchableOpacity
           style={[styles.button, { backgroundColor: '#EA4578' }]}
-          onPress={handlePresent}
+          onPress={() => presentTopBar(layoutDirection)}
         >
           <Text style={styles.buttonText}>Present (Top Bar)</Text>
         </TouchableOpacity>
@@ -111,7 +101,7 @@ export default function App() {
 
         <TouchableOpacity
           style={[styles.button, { backgroundColor: '#009688' }]}
-          onPress={handlePresentRtl}
+          onPress={() => presentTopBar('rtl')}
         >
           <Text style={styles.buttonText}>Present In RTL Layout</Text>
         </TouchableOpacity>
