@@ -96,13 +96,13 @@ public class EmojiSheetModule: Module {
                 view.updateEnableAnimations(enable ?? false)
             }
             Prop("searchPlaceholder") { (view, text: String?) in
-                if let text { view.updateSearchPlaceholder(text) }
+                view.updateSearchPlaceholder(text ?? EmojiSearchBar.defaultPlaceholder)
             }
             Prop("noResultsText") { (view, text: String?) in
-                if let text { view.updateNoResultsText(text) }
+                view.updateNoResultsText(text ?? EmojiSheetUIView.defaultNoResultsText)
             }
             Prop("categoryNames") { (view, names: [String: String]?) in
-                if let names { view.updateCategoryNames(names) }
+                view.updateCategoryNames(names ?? [:])
             }
             Prop("excludeEmojis") { (view, ids: [String]?) in
                 view.updateExcludeEmojis(ids ?? [])

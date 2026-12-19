@@ -26,10 +26,20 @@ class EmojiGridAdapter(
     }
 
     var spanCount: Int = 7
-    var emojiTextSize: Float = 32f
-    var enableSkinTones: Boolean = true
-    var enableHaptics: Boolean = true
-    var enableAnimations: Boolean = false
+    private var emojiTextSize: Float = 32f
+    private var enableSkinTones: Boolean = true
+    private var enableHaptics: Boolean = true
+    private var enableAnimations: Boolean = false
+
+    fun configureCells(size: Float, skinTones: Boolean, haptics: Boolean, animations: Boolean) {
+        // Tap animations read the flag at click time. The other options also affect bound views.
+        enableAnimations = animations
+        if (emojiTextSize == size && enableSkinTones == skinTones && enableHaptics == haptics) return
+        emojiTextSize = size
+        enableSkinTones = skinTones
+        enableHaptics = haptics
+        if (itemCount > 0) notifyItemRangeChanged(0, itemCount, Unit)
+    }
 
     sealed class ListItem {
         data class Header(val title: String, val categoryKey: String) : ListItem()
@@ -122,6 +132,7 @@ class EmojiGridAdapter(
                 h.container.scaleY = 1f
                 h.textView.text = item.emoji
                 h.container.contentDescription = item.name
+                h.container.isHapticFeedbackEnabled = enableHaptics
                 h.textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, emojiTextSize)
                 // Prevent theme text color from washing out color emojis
                 h.textView.setTextColor(Color.BLACK)
@@ -140,7 +151,8 @@ class EmojiGridAdapter(
                 }
                 if (item.toneEnabled && enableSkinTones) {
                     h.container.setOnLongClickListener { view ->
-                        onEmojiLongPress(h.container, item.emoji, item.id)
+                        if (!enableSkinTones) return@setOnLongClickListener false
+                        onEmojiLongPress(view, item.emoji, item.id)
                         true
                     }
                     ViewCompat.setAccessibilityDelegate(h.container, object : AccessibilityDelegateCompat() {
@@ -158,18 +170,7 @@ class EmojiGridAdapter(
         }
     }
 
-    fun getCategoryIndexForPosition(position: Int): Int {
-        if (sectionPositions.isEmpty()) return 0
-        var catIndex = 0
-        for (i in sectionPositions.indices) {
-            if (sectionPositions[i] <= position) {
-                catIndex = i
-            } else {
-                break
-            }
-        }
-        return catIndex
-    }
+    fun getCategoryIndexForPosition(position: Int): Int = sectionPositions.categoryIndexAt(position)
 
     class HeaderVH(val textView: TextView) : RecyclerView.ViewHolder(textView)
     class EmojiVH(val container: FrameLayout, val textView: AppCompatTextView) :

@@ -14,10 +14,14 @@ class EmojiSheetContentView(
     appContext: AppContext
 ) : ExpoView(context, appContext) {
 
+    // Let native child requests (async load, scrolling, search) relayout within Yoga's bounds.
+    override val shouldUseAndroidLayout = true
+
     private val onEmojiSelected by EventDispatcher()
     private val onDismiss by EventDispatcher()
     private val onOpen by EventDispatcher()
     private val pickerView = EmojiSheetUIView(context)
+    private var needsGridRebuild = false
 
     init {
         pickerView.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
@@ -57,6 +61,10 @@ class EmojiSheetContentView(
 
     fun applyConfiguration() {
         pickerView.applyConfiguration()
+        if (needsGridRebuild) {
+            needsGridRebuild = false
+            pickerView.rebuildAfterPropChange()
+        }
     }
 
     fun updateTheme(theme: String) {
@@ -65,7 +73,6 @@ class EmojiSheetContentView(
 
     fun updateCategoryBarPosition(position: String) {
         pickerView.categoryBarPosition = position
-        pickerView.applyConfiguration()
     }
 
     fun updateLayoutDirection(direction: String) {
@@ -74,27 +81,26 @@ class EmojiSheetContentView(
 
     fun updateColumns(columns: Int) {
         pickerView.columns = columns
-        pickerView.applyConfiguration()
     }
 
     fun updateEmojiSize(size: Float) {
         pickerView.emojiSize = size
-        pickerView.applyConfiguration()
     }
 
     fun updateRecentLimit(limit: Int) {
+        if (pickerView.recentLimit == limit) return
         pickerView.recentLimit = limit
-        pickerView.rebuildAfterPropChange()
+        needsGridRebuild = true
     }
 
     fun updateShowSearch(show: Boolean) {
         pickerView.showSearch = show
-        pickerView.applyConfiguration()
     }
 
     fun updateShowRecents(show: Boolean) {
+        if (pickerView.showRecents == show) return
         pickerView.showRecents = show
-        pickerView.rebuildAfterPropChange()
+        needsGridRebuild = true
     }
 
     fun updateEnableSkinTones(enable: Boolean) {
@@ -109,21 +115,24 @@ class EmojiSheetContentView(
         pickerView.enableAnimations = enable
     }
 
-    fun updateSearchPlaceholder(text: String) {
+    fun updateSearchPlaceholder(text: String?) {
         pickerView.searchPlaceholder = text
     }
 
-    fun updateNoResultsText(text: String) {
+    fun updateNoResultsText(text: String?) {
         pickerView.noResultsText = text
     }
 
-    fun updateCategoryNames(names: Map<String, String>) {
+    fun updateCategoryNames(names: Map<String, String>?) {
+        if (pickerView.categoryNames == names) return
         pickerView.categoryNames = names
-        pickerView.rebuildAfterPropChange()
+        needsGridRebuild = true
     }
 
     fun updateExcludeEmojis(ids: List<String>) {
-        pickerView.excludeEmojis = ids.toSet()
-        pickerView.rebuildAfterPropChange()
+        val excluded = ids.toSet()
+        if (pickerView.excludeEmojis == excluded) return
+        pickerView.excludeEmojis = excluded
+        needsGridRebuild = true
     }
 }

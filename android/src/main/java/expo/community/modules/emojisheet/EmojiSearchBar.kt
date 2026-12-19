@@ -24,13 +24,20 @@ class EmojiSearchBar(
     private val onFocusChanged: ((Boolean) -> Unit)? = null
 ) : FrameLayout(context) {
 
+    private companion object {
+        const val DEFAULT_HINT = "Search emoji"
+    }
+
     private val searchIcon: ImageView
     private val editText: EditText
     private val clearButton: TextView
     private val background = GradientDrawable()
     private val handler = Handler(Looper.getMainLooper())
-    private var pendingRunnable: Runnable? = null
+    private val submitSearch = Runnable { onSearchChanged(query) }
     private var currentPlaceholderColor: Int = 0x80000000.toInt()
+
+    val query: String
+        get() = editText.text.toString().trim()
 
     init {
         val density = context.resources.displayMetrics.density
@@ -62,13 +69,13 @@ class EmojiSearchBar(
 
         editText = EditText(context).apply {
             setBackgroundColor(0x00000000)
-            hint = "Search emoji"
+            hint = DEFAULT_HINT
             setSingleLine(true)
             textDirection = View.TEXT_DIRECTION_LOCALE
             textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             imeOptions = EditorInfo.IME_ACTION_SEARCH
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            setPadding((4 * density).toInt(), 0, clearSize + clearMarginEnd, 0)
+            setPaddingRelative((4 * density).toInt(), 0, clearSize + clearMarginEnd, 0)
             val etLp = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
             etLp.marginStart = iconWidth
             layoutParams = etLp
@@ -87,12 +94,7 @@ class EmojiSearchBar(
             }
             layoutParams = clearLp
             contentDescription = "Clear search"
-            setOnClickListener {
-                editText.setText("")
-                updateClearButtonVisibility()
-                pendingRunnable?.let { r -> handler.removeCallbacks(r) }
-                onSearchChanged("")
-            }
+            setOnClickListener { clearSearch() }
         }
         addView(clearButton)
 
@@ -105,12 +107,8 @@ class EmojiSearchBar(
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
                 updateClearButtonVisibility()
-                pendingRunnable?.let { handler.removeCallbacks(it) }
-                val runnable = Runnable {
-                    onSearchChanged(s?.toString()?.trim() ?: "")
-                }
-                pendingRunnable = runnable
-                handler.postDelayed(runnable, 500)
+                handler.removeCallbacks(submitSearch)
+                handler.postDelayed(submitSearch, 500)
             }
         })
     }
@@ -139,17 +137,19 @@ class EmojiSearchBar(
         }
     }
 
-    fun setHint(text: String) {
-        editText.hint = text
+    fun setHint(text: String?) {
+        editText.hint = text ?: DEFAULT_HINT
     }
 
     fun clearSearch() {
-        editText.setText("")
-        updateClearButtonVisibility()
+        editText.text.clear()
+        // The text watcher may have just scheduled a debounce for this same reset.
+        handler.removeCallbacks(submitSearch)
+        onSearchChanged("")
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        pendingRunnable?.let { handler.removeCallbacks(it) }
+        handler.removeCallbacks(submitSearch)
     }
 }

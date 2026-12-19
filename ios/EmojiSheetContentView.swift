@@ -6,12 +6,10 @@ import UIKit
 struct EmojiItem: Sendable {
     let emoji: String
     let name: String
-    let version: String
     let toneEnabled: Bool
-    let keywords: [String]
     let id: String
     let normalizedName: String
-    let normalizedNameVariants: [String]
+    let transliteratedName: String?
     let normalizedKeywords: [String]
 }
 

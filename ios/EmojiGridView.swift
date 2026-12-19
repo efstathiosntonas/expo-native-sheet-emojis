@@ -19,11 +19,19 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
     var columns: Int = 7 {
         didSet { if columns != oldValue { rebuildLayout() } }
     }
-    var emojiSize: CGFloat = 32
+    var emojiSize: CGFloat = 32 {
+        didSet { if emojiSize != oldValue { refreshVisibleCells() } }
+    }
     var cellHeight: CGFloat = 48 {
         didSet { if cellHeight != oldValue { rebuildLayout() } }
     }
-    var enableSkinTones: Bool = true
+    var enableSkinTones: Bool = true {
+        didSet {
+            guard enableSkinTones != oldValue else { return }
+            if !enableSkinTones { dismissSkinTonePicker() }
+            refreshVisibleCells()
+        }
+    }
     var enableHaptics: Bool = true
     var enableAnimations: Bool = false
 
@@ -41,10 +49,6 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
     private var didRequestSheetExpansionDuringDrag = false
     private let topPullActivationThreshold: CGFloat = 32
     private var topPullStartTranslationY: CGFloat?
-
-    private static let skinToneModifiers: [String] = [
-        "\u{1F3FB}", "\u{1F3FC}", "\u{1F3FD}", "\u{1F3FE}", "\u{1F3FF}",
-    ]
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -119,6 +123,14 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
 
     private func rebuildLayout() {
         collectionView.setCollectionViewLayout(createLayout(), animated: false)
+    }
+
+    private func refreshVisibleCells() {
+        let paths = collectionView.indexPathsForVisibleItems
+        guard !paths.isEmpty else { return }
+        UIView.performWithoutAnimation {
+            collectionView.reconfigureItems(at: paths)
+        }
     }
 
     func updateSections(_ newSections: [EmojiSection], categoryNames: [String: String]) {
@@ -262,15 +274,8 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
         if enableHaptics {
             selectionFeedback.selectionChanged()
         }
-        if enableAnimations, let cell = collectionView.cellForItem(at: indexPath) {
-            let path = indexPath
-            UIView.animate(withDuration: 0.08, delay: 0, options: [.allowUserInteraction]) {
-                cell.transform = CGAffineTransform(scaleX: 0.85, y: 0.85)
-            } completion: { [weak collectionView] _ in
-                UIView.animate(withDuration: 0.08) {
-                    collectionView?.cellForItem(at: path)?.transform = .identity
-                }
-            }
+        if enableAnimations, let cell = collectionView.cellForItem(at: indexPath) as? EmojiCell {
+            cell.animateSelection()
         }
         let item = sections[indexPath.section].data[indexPath.item]
         var emoji = item.emoji
@@ -356,6 +361,7 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
     // MARK: - Skin Tone Picker
 
     private func showSkinTonePicker(for item: EmojiItem, at indexPath: IndexPath) {
+        guard enableSkinTones, item.toneEnabled else { return }
         dismissSkinTonePicker()
 
         guard let cell = collectionView.cellForItem(at: indexPath) else { return }
@@ -423,22 +429,6 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
     }
 }
 
-private extension UIColor {
-    var perceivedBrightness: CGFloat {
-        var red: CGFloat = 0
-        var green: CGFloat = 0
-        var blue: CGFloat = 0
-        var alpha: CGFloat = 0
-
-        guard getRed(&red, green: &green, blue: &blue, alpha: &alpha) else {
-            var white: CGFloat = 0
-            return getWhite(&white, alpha: &alpha) ? white : 1
-        }
-
-        return ((red * 299) + (green * 587) + (blue * 114)) / 1000
-    }
-}
-
 // MARK: - Emoji Cell
 
 private class EmojiCell: UICollectionViewCell {
@@ -467,6 +457,13 @@ private class EmojiCell: UICollectionViewCell {
         emojiLabel.font = .systemFont(ofSize: fontSize)
     }
 
+    func animateSelection() {
+        let pulse = CAKeyframeAnimation(keyPath: "transform.scale")
+        pulse.values = [1, 0.85, 1]
+        pulse.duration = 0.16
+        emojiLabel.layer.add(pulse, forKey: "selection")
+    }
+
     func enableLongPress(action: @escaping () -> Void) {
         longPressAction = action
         if longPressGesture == nil {
@@ -493,6 +490,7 @@ private class EmojiCell: UICollectionViewCell {
 
     override func prepareForReuse() {
         super.prepareForReuse()
+        emojiLabel.layer.removeAnimation(forKey: "selection")
         emojiLabel.text = nil
         disableLongPress()
     }

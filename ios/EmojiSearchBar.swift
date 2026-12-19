@@ -7,6 +7,7 @@ protocol EmojiSearchBarDelegate: AnyObject {
 }
 
 class EmojiSearchBar: UIView, UITextFieldDelegate {
+    static let defaultPlaceholder = "Search emoji"
     weak var delegate: EmojiSearchBarDelegate?
 
     private let containerView = UIView()
@@ -38,7 +39,7 @@ class EmojiSearchBar: UIView, UITextFieldDelegate {
         containerView.addSubview(iconView)
 
         textField.translatesAutoresizingMaskIntoConstraints = false
-        textField.placeholder = "Search emoji"
+        textField.placeholder = Self.defaultPlaceholder
         textField.borderStyle = .none
         textField.font = .systemFont(ofSize: 16)
         textField.textAlignment = .natural
@@ -89,7 +90,7 @@ class EmojiSearchBar: UIView, UITextFieldDelegate {
         containerView.backgroundColor = theme.searchBarBackgroundColor
         textField.textColor = searchTextColor
         textField.attributedPlaceholder = NSAttributedString(
-            string: textField.placeholder ?? "Search emoji",
+            string: textField.placeholder ?? Self.defaultPlaceholder,
             attributes: [.foregroundColor: placeholderColor]
         )
         iconView.tintColor = placeholderColor
@@ -118,10 +119,20 @@ class EmojiSearchBar: UIView, UITextFieldDelegate {
     }
 
     @objc private func clearTapped() {
+        clearText()
+        delegate?.searchBar(self, didChangeText: "")
+    }
+
+    func reset() {
+        clearText()
+        textField.resignFirstResponder()
+    }
+
+    private func clearText() {
+        debounceTimer?.invalidate()
+        debounceTimer = nil
         textField.text = ""
         updateClearButtonVisibility()
-        debounceTimer?.invalidate()
-        delegate?.searchBar(self, didChangeText: "")
     }
 
     private func updateClearButtonVisibility() {
