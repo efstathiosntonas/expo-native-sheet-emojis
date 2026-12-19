@@ -1,5 +1,7 @@
 package expo.community.modules.emojisheet
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -12,6 +14,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import androidx.core.graphics.Insets
 import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -254,37 +257,13 @@ class EmojiSheetModule : Module() {
         pickerView.applyCustomTheme(customTheme)
         pickerView.applyConfiguration()
 
-        pickerView.onEmojiSelected = { data ->
+        pickerView.onEmojiSelected = selection@{ data ->
+            if (!isCurrent() || isAnimatingClose) return@selection
             dismissSheet(bottomSheet, Bundle().apply {
                 putString("emoji", data["emoji"] as? String ?: "")
                 putString("name", data["name"] as? String ?: "")
                 putString("id", data["id"] as? String ?: "")
             })
-        }
-        pickerView.onSearchFocused = focus@{ hasFocus ->
-            if (!isCurrent()) return@focus
-            if (hasFocus) {
-                pickerView.setSheetExpansionInProgress(true)
-                bottomSheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
-            } else {
-                bottomSheet.behavior.state = BottomSheetBehavior.STATE_HALF_EXPANDED
-            }
-        }
-        pickerView.onScrollIntentUp = scroll@{
-            if (!isCurrent()) return@scroll
-            if (bottomSheet.behavior.state != BottomSheetBehavior.STATE_EXPANDED) {
-                pickerView.setSheetExpansionInProgress(true)
-                bottomSheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
-            }
-        }
-        pickerView.onPullDownAtTopDrag = drag@{ distance ->
-            if (!isCurrent()) return@drag
-            dismissKeyboard()
-            updateSheetDrag(bottomSheet, distance)
-        }
-        pickerView.onPullDownAtTopRelease = release@{ distance, velocity ->
-            if (!isCurrent()) return@release
-            finishSheetDrag(bottomSheet, distance, velocity)
         }
 
         // Drag handle
@@ -326,6 +305,12 @@ class EmojiSheetModule : Module() {
             halfExpandedRatio,
             (snapPoints.getOrNull(1)?.toFloat() ?: 1f).coerceIn(0.05f, 1f)
         )
+        val fullHeightOnly = halfExpandedRatio >= 1f
+        val initialState = if (fullHeightOnly) {
+            BottomSheetBehavior.STATE_EXPANDED
+        } else {
+            BottomSheetBehavior.STATE_HALF_EXPANDED
+        }
         val minSheetHeight = (activity.resources.displayMetrics.heightPixels * halfExpandedRatio).toInt()
         val cornerRadius = 16 * density
         val container = LinearLayout(activity).apply {
@@ -350,41 +335,108 @@ class EmojiSheetModule : Module() {
 
         bottomSheet.setContentView(container)
 
-        var wasKeyboardVisible = false
-        val applyDialogInsets: (WindowInsetsCompat) -> Unit = applyInsets@{ insets ->
-            if (!isCurrent()) return@applyInsets
-            val imeInsets = insets.getInsets(WindowInsetsCompat.Type.ime())
-            val systemBarInsets = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            val navigationInsets = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
-            val keyboardVisible = imeInsets.bottom > navigationInsets.bottom
-            container.setPadding(
-                systemBarInsets.left,
-                0,
-                systemBarInsets.right,
-                if (keyboardVisible) 0 else systemBarInsets.bottom
-            )
-            updateSheetForKeyboard(
-                bottomSheet,
-                pickerView,
-                minSheetHeight,
-                expandedRatio,
-                imeInsets.bottom,
-                navigationInsets.bottom
-            )
-            if (keyboardVisible && bottomSheet.behavior.state != BottomSheetBehavior.STATE_EXPANDED) {
-                pickerView.setSheetExpansionInProgress(true)
-                bottomSheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
-            }
-            val shouldRestoreInitialSnap = wasKeyboardVisible &&
-                !keyboardVisible &&
-                bottomSheet.behavior.state != BottomSheetBehavior.STATE_HIDDEN
-            if (shouldRestoreInitialSnap) {
-                bottomSheet.behavior.state = BottomSheetBehavior.STATE_HALF_EXPANDED
-            }
-            wasKeyboardVisible = keyboardVisible
+        var bars = Insets.NONE
+        var expandedTop = (activity.resources.displayMetrics.heightPixels * (1f - expandedRatio)).toInt()
+        var keyboardHeight = 0
+        var hidingKeyboardForDrag = false
+
+        fun updateGestureState(state: Int) {
+            // Docking the keyboard can move just the expanded stop.
+            val equalStops = fullHeightOnly || (halfExpandedRatio == expandedRatio && keyboardHeight == 0)
+            pickerView.sheetGestureState = pickerView.sheetGestureState.onMaterialState(state, equalStops)
         }
+
+        fun settleAt(state: Int) {
+            val behavior = bottomSheet.behavior
+            if (currentPresentation?.dialog !== bottomSheet || isAnimatingClose ||
+                behavior.state == state || behavior.state == BottomSheetBehavior.STATE_HIDDEN ||
+                behavior.state == BottomSheetBehavior.STATE_DRAGGING
+            ) return
+            behavior.state = state
+        }
+
+        fun dismissKeyboardForDrag() {
+            if (currentPresentation?.dialog !== bottomSheet || isAnimatingClose || hidingKeyboardForDrag) return
+            val editor = bottomSheet.currentFocus?.takeIf { it.onCheckIsTextEditor() } ?: return
+            val token = editor.windowToken ?: bottomSheet.window?.decorView?.windowToken ?: return
+            hidingKeyboardForDrag = true
+            editor.context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(token, 0)
+            editor.clearFocus()
+            if (keyboardHeight == 0) hidingKeyboardForDrag = false
+        }
+
+        pickerView.onSearchFocused = { focused ->
+            if (focused) {
+                hidingKeyboardForDrag = false
+                settleAt(BottomSheetBehavior.STATE_EXPANDED)
+            } else if (!hidingKeyboardForDrag) {
+                settleAt(initialState)
+            }
+        }
+        pickerView.configureForSheet(
+            allowDismissGesture = gestureEnabled,
+            expand = { settleAt(BottomSheetBehavior.STATE_EXPANDED) },
+            startPull = {
+                if (currentPresentation?.dialog === bottomSheet && !isAnimatingClose) {
+                    bottomSheetContentView?.animate()?.cancel()
+                    dismissKeyboardForDrag()
+                }
+            },
+            drag = { distance ->
+                if (isCurrent() && pickerView.sheetGestureState == SheetGestureState.EXPANDED) {
+                    bottomSheetContentView?.translationY = distance
+                }
+            },
+            release = { distance, velocity -> finishSheetDrag(bottomSheet, pickerView, distance, velocity) },
+            cancel = { resetSheetDrag(bottomSheet) }
+        )
+
+        fun updateSheetBounds() {
+            if (currentPresentation?.dialog !== bottomSheet || isAnimatingClose) return
+            val sheet = container.parent as? View ?: return
+            val parentHeight = (sheet.parent as? View)?.height ?: return
+            if (parentHeight == 0) return
+            val behavior = bottomSheet.behavior
+            val offset = ((parentHeight * (1f - expandedRatio)).toInt() - keyboardHeight).coerceAtLeast(0)
+            if (expandedTop != offset) {
+                expandedTop = offset
+                behavior.expandedOffset = offset
+                sheet.requestLayout()
+            }
+            val peek = (parentHeight * halfExpandedRatio).toInt()
+            if (behavior.peekHeight != peek) behavior.peekHeight = peek
+
+            // Material moves a full-height child below its parent's bottom edge.
+            // Keep the weighted grid and floating bar within the visible part,
+            // accounting for padding that Material may already have applied.
+            val visibleBottom = parentHeight - maxOf(keyboardHeight, bars.bottom)
+            val clipped = (sheet.top + container.bottom - visibleBottom).coerceIn(0, container.height)
+            container.setPadding(
+                (bars.left - sheet.paddingLeft).coerceAtLeast(0),
+                (bars.top - sheet.top - container.top).coerceAtLeast(0),
+                (bars.right - sheet.paddingRight).coerceAtLeast(0),
+                clipped
+            )
+        }
+
+        // Material applies its position after laying out the child. Also update
+        // after size changes that keep the same state (rotation, split screen).
+        container.viewTreeObserver.addOnGlobalLayoutListener { updateSheetBounds() }
         ViewCompat.setOnApplyWindowInsetsListener(container) { _, insets ->
-            applyDialogInsets(insets)
+            bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            val wasVisible = keyboardHeight > 0
+            val visible = ime > insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+            keyboardHeight = if (visible) ime else 0
+            updateSheetBounds()
+            if (visible != wasVisible) {
+                updateGestureState(bottomSheet.behavior.state)
+                pickerView.setKeyboardDockedToSheet(visible)
+                if (!hidingKeyboardForDrag) {
+                    settleAt(if (visible) BottomSheetBehavior.STATE_EXPANDED else initialState)
+                }
+                if (!visible) hidingKeyboardForDrag = false
+            }
             insets
         }
 
@@ -405,17 +457,13 @@ class EmojiSheetModule : Module() {
                 fitsSystemWindows = false
                 setBackgroundColor(Color.TRANSPARENT)
                 (parent as? View)?.setBackgroundColor(Color.TRANSPARENT)
-                ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
-                    applyDialogInsets(insets)
-                    insets
-                }
+                layoutParams = layoutParams.apply { height = ViewGroup.LayoutParams.MATCH_PARENT }
             }
             bottomSheet.window?.let { window ->
                 WindowCompat.setDecorFitsSystemWindows(window, false)
                 window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
             }
             ViewCompat.requestApplyInsets(container)
-            bottomSheetInternal?.let { ViewCompat.requestApplyInsets(it) }
             pickerView.loadDataAsync()
             sendEvent("onSheetOpened", Bundle().apply {
                 if (presentationId != null) putString("presentationId", presentationId)
@@ -428,29 +476,27 @@ class EmojiSheetModule : Module() {
         }
         bottomSheet.window?.setDimAmount(backdropOpacity)
 
+        updateGestureState(initialState)
         bottomSheet.behavior.apply {
-            state = BottomSheetBehavior.STATE_HALF_EXPANDED
-            this.halfExpandedRatio = halfExpandedRatio
-            expandedOffset = (activity.resources.displayMetrics.heightPixels * (1f - expandedRatio)).toInt()
+            isFitToContents = fullHeightOnly
+            if (!fullHeightOnly) this.halfExpandedRatio = halfExpandedRatio
+            state = initialState
+            expandedOffset = expandedTop
             peekHeight = minSheetHeight
             isHideable = true
             skipCollapsed = false
-            isFitToContents = false
             isDraggable = gestureEnabled
             addBottomSheetCallback(object : BottomSheetBehavior.BottomSheetCallback() {
                 override fun onStateChanged(bottomSheet: View, newState: Int) {
                     if (!isCurrent()) return
                     if (newState == BottomSheetBehavior.STATE_DRAGGING) {
-                        dismissKeyboard()
+                        dismissKeyboardForDrag()
                     }
-                    pickerView.setSheetExpanded(newState == BottomSheetBehavior.STATE_EXPANDED)
-                    pickerView.setSheetExpansionInProgress(
-                        newState == BottomSheetBehavior.STATE_DRAGGING ||
-                            newState == BottomSheetBehavior.STATE_SETTLING
-                    )
+                    updateSheetBounds()
+                    updateGestureState(newState)
                 }
 
-                override fun onSlide(bottomSheet: View, slideOffset: Float) = Unit
+                override fun onSlide(bottomSheet: View, slideOffset: Float) = updateSheetBounds()
             })
         }
 
@@ -488,98 +534,9 @@ class EmojiSheetModule : Module() {
         presentation.dismissPromises.forEach { it.resolve() }
     }
 
-    private fun dismissKeyboard() {
-        val activity = appContext.currentActivity ?: return
-        val focusedView = activity.currentFocus
-        val tokenView = focusedView
-            ?: bottomSheetContentView
-            ?: currentPresentation?.dialog?.window?.decorView
-            ?: return
-        val inputMethodManager = tokenView.context
-            .getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-            ?: return
-
-        inputMethodManager.hideSoftInputFromWindow(tokenView.windowToken, 0)
-        focusedView?.clearFocus()
-    }
-
-    private fun updateSheetForKeyboard(
-        bottomSheet: BottomSheetDialog,
-        pickerView: EmojiSheetUIView,
-        minSheetHeight: Int,
-        expandedRatio: Float,
-        imeBottom: Int,
-        navigationBottom: Int
-    ) {
-        val keyboardHeight = if (imeBottom > navigationBottom) imeBottom else 0
-        val keyboardVisible = keyboardHeight > 0
-        val sheetView = bottomSheetContentView
-            ?: bottomSheet.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
-
-        pickerView.setKeyboardDockedToSheet(keyboardVisible)
-
-        if (sheetView == null) return
-
-        val parentHeight = ((sheetView.parent as? View)?.height ?: 0)
-            .takeIf { it > 0 }
-            ?: sheetView.rootView.height.takeIf { it > 0 }
-            ?: sheetView.resources.displayMetrics.heightPixels
-        val desiredExpandedHeight = maxOf(1, (parentHeight * expandedRatio).toInt())
-        val targetHeight = if (keyboardVisible) {
-            minOf(maxOf(1, parentHeight - keyboardHeight), desiredExpandedHeight)
-        } else {
-            ViewGroup.LayoutParams.MATCH_PARENT
-        }
-        bottomSheet.behavior.expandedOffset = if (keyboardVisible) {
-            maxOf(0, parentHeight - keyboardHeight - targetHeight)
-        } else {
-            maxOf(0, parentHeight - desiredExpandedHeight)
-        }
-
-        val layoutParams = sheetView.layoutParams
-        if (layoutParams.height != targetHeight) {
-            layoutParams.height = targetHeight
-            sheetView.layoutParams = layoutParams
-        }
-        sheetView.translationY = 0f
-        bottomSheet.behavior.peekHeight = minSheetHeight
-        sheetView.requestLayout()
-    }
-
-    private fun updateSheetDrag(bottomSheet: BottomSheetDialog, distance: Float) {
-        val sheetView = bottomSheetContentView
-            ?: bottomSheet.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
-            ?: return
-
-        if (bottomSheet.behavior.state != BottomSheetBehavior.STATE_EXPANDED) {
-            return
-        }
-
-        sheetView.animate().cancel()
-        sheetView.translationY = distance.coerceAtLeast(0f)
-    }
-
-    private fun finishSheetDrag(bottomSheet: BottomSheetDialog, distance: Float, velocityY: Float) {
-        val sheetView = bottomSheetContentView
-            ?: bottomSheet.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
-            ?: run {
-                dismissSheet(bottomSheet)
-                return
-            }
-
-        if (bottomSheet.behavior.state != BottomSheetBehavior.STATE_EXPANDED) {
-            sheetView.translationY = 0f
-            return
-        }
-
-        val dismissalThreshold = (sheetView.height * 0.42f).takeIf { it > 0f }
-            ?: (sheetView.resources.displayMetrics.heightPixels * 0.42f)
-
-        if (distance >= dismissalThreshold || velocityY >= 1400f) {
-            animateSheetDismiss(bottomSheet)
-            return
-        }
-
+    private fun resetSheetDrag(bottomSheet: BottomSheetDialog) {
+        if (currentPresentation?.dialog !== bottomSheet || isAnimatingClose) return
+        val sheetView = bottomSheetContentView ?: return
         sheetView.animate()
             .translationY(0f)
             .setDuration(180)
@@ -587,29 +544,39 @@ class EmojiSheetModule : Module() {
             .start()
     }
 
-    private fun animateSheetDismiss(bottomSheet: BottomSheetDialog) {
-        if (isAnimatingClose) return
-
-        val sheetView = bottomSheetContentView
-            ?: bottomSheet.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
-
-        if (sheetView == null) {
-            dismissSheet(bottomSheet)
+    private fun finishSheetDrag(
+        bottomSheet: BottomSheetDialog,
+        pickerView: EmojiSheetUIView,
+        distance: Float,
+        velocityY: Float
+    ) {
+        if (currentPresentation?.dialog !== bottomSheet || isAnimatingClose) return
+        val sheetView = bottomSheetContentView ?: return
+        if (pickerView.sheetGestureState != SheetGestureState.EXPANDED ||
+            (distance < sheetView.height * 0.42f && velocityY < 1400f)
+        ) {
+            resetSheetDrag(bottomSheet)
             return
         }
 
         isAnimatingClose = true
+        pickerView.sheetGestureState = SheetGestureState.CLOSING
+        bottomSheet.behavior.isDraggable = false
         sheetView.animate().cancel()
         sheetView.animate()
-            .translationY(sheetView.height.toFloat().takeIf { it > 0 } ?: sheetView.resources.displayMetrics.heightPixels.toFloat())
+            .translationY(sheetView.height.toFloat())
             .setDuration(220)
             .setInterpolator(AccelerateDecelerateInterpolator())
-            .withEndAction {
-                if (currentPresentation?.dialog === bottomSheet) {
+            // Animator listeners receive onAnimationEnd even on cancellation.
+            // A withEndAction callback would be discarded, leaving the guard set.
+            .setListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    sheetView.animate().setListener(null)
+                    if (currentPresentation?.dialog !== bottomSheet) return
                     isAnimatingClose = false
                     dismissSheet(bottomSheet)
                 }
-            }
+            })
             .start()
     }
 

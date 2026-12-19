@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.ViewTreeObserver
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.VelocityTracker
@@ -26,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 
 class EmojiSheetUIView(context: Context) : LinearLayout(context) {
 
@@ -97,10 +101,6 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
 
     var onEmojiSelected: ((Map<String, Any>) -> Unit)? = null
     var onSearchFocused: ((Boolean) -> Unit)? = null
-    var onScrollIntentUp: (() -> Unit)? = null
-    var onPullDownAtTopDrag: ((Float) -> Unit)? = null
-    var onPullDownAtTopRelease: ((Float, Float) -> Unit)? = null
-
     // Configurable properties
     var columns = PickerInputs.columns()
         set(value) { field = PickerInputs.columns(value) }
@@ -150,20 +150,28 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     private var bottomBarWrapper: FrameLayout? = null
     private var suppressCategorySync = false
     private var currentSearchQuery = ""
-    private var didTriggerExpandForCurrentDrag = false
-    private var initialTouchY = 0f
-    private var lastTopPullDragDistance = 0f
-    private var isHandlingTopPullDrag = false
-    private var isSheetExpanded = false
-    private var isSheetExpansionInProgress = false
-    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
-    private var velocityTracker: VelocityTracker? = null
-    private var topPullStartY: Float? = null
-    private val topPullActivationThresholdPx = 24f * context.resources.displayMetrics.density
+    private var isModal = false
+    internal var sheetGestureState = SheetGestureState.COMPACT
+        set(value) {
+            if (value == field) return
+            field = value
+            if (value == SheetGestureState.MOVING) recyclerView.stopScroll()
+            if (!value.acceptsInput) {
+                cancelPendingInputEvents()
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            }
+        }
+    private var hasSearchFocus = false
+    private var keyboardVisible = false
+    private var embeddedImeBottom = 0
+    private val gridLocation = IntArray(2)
+    private val updateEmbeddedInsets = ViewTreeObserver.OnPreDrawListener {
+        if (embeddedImeBottom > 0) updateKeyboardOverlap()
+        true
+    }
     private val keyboardResultBottomGapPx = (16f * context.resources.displayMetrics.density).toInt()
     private var baseRecyclerBottomPadding = 0
     private var keyboardRecyclerBottomPadding = 0
-    private var usesDockedSheetKeyboardInsets = false
     private var viewScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var loadJob: Job? = null
     private var searchJob: Job? = null
@@ -176,10 +184,9 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         searchBar = EmojiSearchBar(context, { query ->
             onSearch(query)
         }, { hasFocus ->
+            hasSearchFocus = hasFocus
+            updateCategoryBarVisibility()
             onSearchFocused?.invoke(hasFocus)
-            if (categoryBarPosition == "bottom") {
-                bottomPillContainer?.visibility = if (hasFocus) View.GONE else View.VISIBLE
-            }
         })
         addView(searchBar)
 
@@ -216,98 +223,6 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
             setHasFixedSize(false)
             overScrollMode = View.OVER_SCROLL_NEVER
             isNestedScrollingEnabled = true
-            // Prevent BottomSheet from intercepting scroll when grid can scroll
-            addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
-                override fun onInterceptTouchEvent(rv: RecyclerView, e: android.view.MotionEvent): Boolean {
-                    velocityTracker?.addMovement(e)
-
-                    when (e.actionMasked) {
-                        android.view.MotionEvent.ACTION_DOWN -> {
-                            velocityTracker?.recycle()
-                            velocityTracker = VelocityTracker.obtain().apply { addMovement(e) }
-                            initialTouchY = e.y
-                            didTriggerExpandForCurrentDrag = false
-                            lastTopPullDragDistance = 0f
-                            isHandlingTopPullDrag = false
-                            topPullStartY = null
-                            // While the sheet is expanding, halt any momentum scroll but do
-                            // NOT swallow the gesture: intercepting DOWN/UP would cancel an
-                            // emoji tap. Only a drag (ACTION_MOVE below) is intercepted, so a
-                            // plain tap still reaches the cell even mid-expansion.
-                            if (isSheetExpansionInProgress) {
-                                rv.stopScroll()
-                            }
-                        }
-                        android.view.MotionEvent.ACTION_UP,
-                        android.view.MotionEvent.ACTION_CANCEL -> {
-                            didTriggerExpandForCurrentDrag = false
-                            velocityTracker?.computeCurrentVelocity(1000)
-                            val releaseVelocityY = velocityTracker?.yVelocity ?: 0f
-                            if (isHandlingTopPullDrag) {
-                                onPullDownAtTopRelease?.invoke(lastTopPullDragDistance, releaseVelocityY)
-                            }
-                            lastTopPullDragDistance = 0f
-                            isHandlingTopPullDrag = false
-                            topPullStartY = null
-                            velocityTracker?.recycle()
-                            velocityTracker = null
-                            if (isSheetExpansionInProgress) {
-                                rv.stopScroll()
-                            }
-                        }
-                    }
-
-                    if (e.actionMasked == android.view.MotionEvent.ACTION_MOVE) {
-                        if (isSheetExpansionInProgress) {
-                            // Only steal the gesture once it becomes a real drag (past touch
-                            // slop). A finger tap jitters a pixel or two; intercepting that
-                            // here cancels the emoji tap whenever this flag is set while the
-                            // keyboard is up — which is exactly the "can't tap while searching"
-                            // bug. Sub-slop movement falls through so the cell click fires.
-                            if (kotlin.math.abs(e.y - initialTouchY) > touchSlop) {
-                                rv.stopScroll()
-                                return true
-                            }
-                            return false
-                        }
-
-                        val deltaY = e.y - initialTouchY
-                        val isAtTop = !rv.canScrollVertically(-1)
-                        if (
-                            !isSheetExpanded &&
-                            onScrollIntentUp != null &&
-                            deltaY < -touchSlop &&
-                            !didTriggerExpandForCurrentDrag
-                        ) {
-                            didTriggerExpandForCurrentDrag = true
-                            isSheetExpansionInProgress = true
-                            rv.stopScroll()
-                            onScrollIntentUp?.invoke()
-                            return true
-                        }
-                        if (isHandlingTopPullDrag) {
-                            rv.parent?.requestDisallowInterceptTouchEvent(true)
-                            rv.stopScroll()
-                            val baselineY = topPullStartY ?: e.y
-                            val dragDistance = maxOf(0f, e.y - baselineY)
-                            lastTopPullDragDistance = dragDistance
-                            onPullDownAtTopDrag?.invoke(dragDistance)
-                        } else if (isAtTop && deltaY > topPullActivationThresholdPx) {
-                            rv.parent?.requestDisallowInterceptTouchEvent(true)
-                            rv.stopScroll()
-                            isHandlingTopPullDrag = true
-                            topPullStartY = e.y
-                            lastTopPullDragDistance = 0f
-                            onPullDownAtTopDrag?.invoke(0f)
-                        } else if (rv.canScrollVertically(-1) || rv.canScrollVertically(1)) {
-                            rv.parent?.requestDisallowInterceptTouchEvent(true)
-                        }
-                    } else if (rv.canScrollVertically(-1) || rv.canScrollVertically(1)) {
-                        rv.parent?.requestDisallowInterceptTouchEvent(true)
-                    }
-                    return false
-                }
-            })
             val lp = LayoutParams(
                 LayoutParams.MATCH_PARENT,
                 0,
@@ -317,23 +232,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         }
 
         recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrollStateChanged(rv: RecyclerView, newState: Int) {
-                if (newState == RecyclerView.SCROLL_STATE_IDLE) {
-                    didTriggerExpandForCurrentDrag = false
-                }
-            }
-
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
-                if (!isSheetExpanded && onScrollIntentUp != null) {
-                    rv.stopScroll()
-                    return
-                }
-
-                if (dy > 0 && rv.scrollState != RecyclerView.SCROLL_STATE_IDLE && !didTriggerExpandForCurrentDrag) {
-                    didTriggerExpandForCurrentDrag = true
-                    onScrollIntentUp?.invoke()
-                }
-
                 if (suppressCategorySync || isSearchActive) return
                 val firstVisible = gridLayoutManager.findFirstVisibleItemPosition()
                 if (firstVisible != RecyclerView.NO_POSITION) {
@@ -370,46 +269,157 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         }
         addView(contentFrame)
 
-        ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
-            setKeyboardBottomInset(
-                imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom,
-                navigationBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-            )
-            insets
-        }
-
         applyTheme(currentTheme)
         applyLayoutDirection()
     }
 
-    fun setSheetExpanded(expanded: Boolean) {
-        isSheetExpanded = expanded
-        if (expanded) {
-            isSheetExpansionInProgress = false
-        }
+    fun configureForSheet(
+        allowDismissGesture: Boolean,
+        expand: () -> Unit,
+        startPull: () -> Unit,
+        drag: (Float) -> Unit,
+        release: (Float, Float) -> Unit,
+        cancel: () -> Unit
+    ) {
+        isModal = true
+        // Material consumes nested scroll deltas even when dragging is disabled.
+        // Leave embedded grids entirely to RecyclerView and their own ancestors.
+        recyclerView.isNestedScrollingEnabled = allowDismissGesture
+        recyclerView.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
+            private val slop = ViewConfiguration.get(context).scaledTouchSlop
+            private val activation = 24f * resources.displayMetrics.density
+            private var downX = 0f
+            private var downY = 0f
+            private var tracking = false
+            private var startedAtTop = false
+            private var pulling = false
+            private var velocity: VelocityTracker? = null
+
+            override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        cancelPull()
+                        tracking = true
+                        startedAtTop = !rv.canScrollVertically(-1)
+                        downX = e.rawX
+                        downY = e.rawY
+                        // Material can intercept the first MOVE before the grid
+                        // can distinguish scrolling from a pull at the top.
+                        if (sheetGestureState.protectsGridTouch(startedAtTop)) {
+                            rv.parent?.requestDisallowInterceptTouchEvent(true)
+                        }
+                        if (sheetGestureState == SheetGestureState.MOVING) rv.stopScroll()
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        if (!tracking) return false
+                        val dy = e.rawY - downY
+                        if (abs(dy) <= slop || abs(dy) <= abs(e.rawX - downX)) return false
+                        // A tap must still reach the cell while the sheet settles.
+                        if (sheetGestureState == SheetGestureState.MOVING) return true
+                        if (sheetGestureState == SheetGestureState.COMPACT && dy < 0f) {
+                            expand()
+                            return true
+                        }
+                        // A drag that began in the middle of the grid belongs
+                        // to RecyclerView, even if it later reaches the first row.
+                        tracking = false
+                        if (allowDismissGesture && sheetGestureState == SheetGestureState.EXPANDED && dy > 0f &&
+                            startedAtTop && !rv.canScrollVertically(-1)
+                        ) {
+                            velocity = VelocityTracker.obtain()
+                            updatePull(e)
+                            return true
+                        }
+                    }
+                    else -> cancelPull()
+                }
+                return false
+            }
+
+            override fun onTouchEvent(rv: RecyclerView, e: MotionEvent) {
+                val tracker = velocity ?: return
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_MOVE -> updatePull(e)
+                    MotionEvent.ACTION_UP -> {
+                        val distance = recordMovement(e)
+                        if (!pulling || distance == 0f) {
+                            cancelPull()
+                            return
+                        }
+                        tracker.computeCurrentVelocity(1000)
+                        val speed = tracker.yVelocity
+                        tracker.recycle()
+                        velocity = null
+                        pulling = false
+                        release(distance, speed)
+                    }
+                    // Interruptions and pointer changes must never commit a pull.
+                    else -> cancelPull()
+                }
+            }
+
+            private fun updatePull(e: MotionEvent) {
+                val distance = recordMovement(e)
+                if (!pulling) {
+                    if (distance == 0f) return
+                    pulling = true
+                    startPull()
+                }
+                drag(distance)
+            }
+
+            private fun recordMovement(e: MotionEvent): Float {
+                // Translating the sheet changes local Y on the next event.
+                val sample = MotionEvent.obtain(e)
+                sample.setLocation(e.rawX, e.rawY)
+                velocity?.addMovement(sample)
+                sample.recycle()
+                return (e.rawY - downY - activation).coerceAtLeast(0f)
+            }
+
+            private fun cancelPull() {
+                tracking = false
+                val tracker = velocity ?: return
+                velocity = null
+                tracker.recycle()
+                if (pulling) {
+                    pulling = false
+                    cancel()
+                }
+            }
+        })
     }
 
-    fun setSheetExpansionInProgress(inProgress: Boolean) {
-        isSheetExpansionInProgress = inProgress
-        if (inProgress) {
-            recyclerView.stopScroll()
-        }
+    // Block taps and long presses before the grid can perform feedback or save a selection.
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean =
+        !sheetGestureState.acceptsInput || super.dispatchTouchEvent(event)
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        !sheetGestureState.acceptsInput || super.dispatchKeyEvent(event)
+
+    // The dialog owns its insets. An embedded grid can sit anywhere in the
+    // window, including inside content already resized or scrolled above the IME.
+    private fun updateKeyboardOverlap() {
+        recyclerView.getLocationInWindow(gridLocation)
+        val windowBottom = rootView.height
+        val top = gridLocation[1]
+        val bottom = minOf(top + recyclerView.height, windowBottom)
+        val overlap = (bottom - maxOf(top, windowBottom - embeddedImeBottom)).coerceAtLeast(0)
+        setKeyboardRecyclerBottomPadding(if (overlap > 0) overlap + keyboardResultBottomGapPx else 0)
     }
 
-    fun setKeyboardBottomInset(imeBottom: Int, navigationBottom: Int) {
-        if (usesDockedSheetKeyboardInsets) return
-
-        val keyboardOnlyBottom = maxOf(0, imeBottom - navigationBottom)
-        setKeyboardRecyclerBottomPadding(
-            if (keyboardOnlyBottom > 0) keyboardOnlyBottom + keyboardResultBottomGapPx else 0
-        )
+    fun setKeyboardDockedToSheet(visible: Boolean) {
+        keyboardVisible = visible
+        updateCategoryBarVisibility()
+        setKeyboardRecyclerBottomPadding(if (visible) keyboardResultBottomGapPx else 0)
     }
 
-    fun setKeyboardDockedToSheet(keyboardVisible: Boolean) {
-        usesDockedSheetKeyboardInsets = true
-        setKeyboardRecyclerBottomPadding(
-            if (keyboardVisible) keyboardResultBottomGapPx else 0
-        )
+    private fun updateCategoryBarVisibility() {
+        categoryStrip.visibility = if (currentSearchQuery.isEmpty()) View.VISIBLE else View.GONE
+        val pill = bottomPillContainer ?: return
+        val showPill = currentSearchQuery.isEmpty() && !(hasSearchFocus && keyboardVisible)
+        pill.visibility = if (showPill) View.VISIBLE else View.GONE
+        updateRecyclerBottomPadding()
     }
 
     private fun setKeyboardRecyclerBottomPadding(bottomPadding: Int) {
@@ -436,6 +446,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         searchBar.visibility = if (showSearch) View.VISIBLE else View.GONE
 
         applyCategoryBarPosition()
+        updateCategoryBarVisibility()
     }
 
     private fun applyCategoryBarPosition() {
@@ -547,7 +558,8 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
             recyclerView.paddingLeft,
             recyclerView.paddingTop,
             recyclerView.paddingRight,
-            baseRecyclerBottomPadding + keyboardRecyclerBottomPadding
+            keyboardRecyclerBottomPadding +
+                if (bottomPillContainer?.visibility == View.VISIBLE) baseRecyclerBottomPadding else 0
         )
         recyclerView.clipToPadding = false
     }
@@ -736,12 +748,11 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     private fun onSearch(query: String) {
         val trimmedQuery = query.trim()
         currentSearchQuery = trimmedQuery
+        updateCategoryBarVisibility()
         searchJob?.cancel()
         if (trimmedQuery.isEmpty()) {
             searchGeneration += 1
             isSearchActive = false
-            categoryStrip.visibility = View.VISIBLE
-            bottomPillContainer?.visibility = View.VISIBLE
             emptyStateLabel.visibility = View.GONE
             recyclerView.visibility = View.VISIBLE
             buildAndSetItems()
@@ -750,8 +761,6 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         }
 
         isSearchActive = true
-        categoryStrip.visibility = View.GONE
-        bottomPillContainer?.visibility = View.GONE
         emptyStateLabel.visibility = View.GONE
         recyclerView.visibility = View.VISIBLE
         setGridItems(emptyList(), emptyList())
@@ -970,6 +979,9 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     }
 
     override fun onDetachedFromWindow() {
+        if (!isModal) {
+            viewTreeObserver.removeOnPreDrawListener(updateEmbeddedInsets)
+        }
         super.onDetachedFromWindow()
         loadJob?.cancel()
         searchJob?.cancel()
@@ -985,6 +997,18 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
             // rebuild the strip and reset scroll to 0 on every reattach.
             if (allCategories.isEmpty()) loadDataAsync()
         }
-        ViewCompat.requestApplyInsets(this)
+        if (!isModal) {
+            ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
+                val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+                keyboardVisible = ime > insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+                embeddedImeBottom = if (keyboardVisible) ime else 0
+                updateCategoryBarVisibility()
+                if (!keyboardVisible) setKeyboardRecyclerBottomPadding(0)
+                insets
+            }
+            // Ancestor layout and scrolling can change overlap without new insets.
+            viewTreeObserver.addOnPreDrawListener(updateEmbeddedInsets)
+            ViewCompat.requestApplyInsets(this)
+        }
     }
 }

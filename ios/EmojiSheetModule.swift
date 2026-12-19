@@ -200,7 +200,7 @@ public class EmojiSheetModule: Module {
         window.backgroundColor = .clear
 
         // Build the emoji picker
-        let pickerView = EmojiSheetUIView()
+        let pickerView = EmojiSheetUIView(isModal: true)
         if let sp = options["searchPlaceholder"] as? String { pickerView.searchPlaceholder = sp }
         if let nr = options["noResultsText"] as? String { pickerView.noResultsText = nr }
         pickerView.columns = columns
@@ -307,15 +307,9 @@ public class EmojiSheetModule: Module {
 
 // MARK: - Sheet VC
 
-private final class SheetViewController: UIViewController, UIGestureRecognizerDelegate {
+private final class SheetViewController: UIViewController, UIGestureRecognizerDelegate, EmojiSheetGestureDelegate {
     private enum Layout {
         static let backdropAlpha: CGFloat = 1
-        static let dismissTranslationThreshold: CGFloat = 120
-        static let dismissVelocityThreshold: CGFloat = 1200
-        static let expandTranslationThreshold: CGFloat = 72
-        static let collapseTranslationThreshold: CGFloat = 72
-        static let expandVelocityThreshold: CGFloat = -400
-        static let collapseVelocityThreshold: CGFloat = 700
         static let minimumMediumVisibleHeight: CGFloat = 360
         static let sheetCornerRadius: CGFloat = 16
         static let sheetTopInset: CGFloat = 8
@@ -325,9 +319,11 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
         static let fullHeightPanActivationZone: CGFloat = 40
     }
 
-    private enum Detent {
-        case medium
-        case large
+    private typealias Detent = EmojiSheetDetent
+
+    private enum Drag {
+        case handle(CGFloat)
+        case grid(CGFloat)
     }
 
     var onAppear: (() -> Void)?
@@ -348,11 +344,13 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
     private var hasPresented = false
     private var hasPreparedInitialState = false
     private var currentDetent: Detent = .medium
+    private var drag: Drag?
     private var panGestureRecognizer: UIPanGestureRecognizer?
+    private var sheetTopConstraint: NSLayoutConstraint?
     private var sheetBottomConstraint: NSLayoutConstraint?
+    private weak var pickerView: EmojiSheetUIView?
     private var keyboardObserver: NSObjectProtocol?
     private var keyboardOverlap: CGFloat = 0
-    private var isSearchFocused = false
     private var detentBeforeSearchFocus: Detent?
 
     init(backdropColor: UIColor, sheetBackgroundColor: UIColor, theme: EmojiSheetTheme) {
@@ -393,7 +391,8 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
             options: [.curveEaseOut]
         ) {
             self.backdropView.alpha = Layout.backdropAlpha
-            self.applyDetentLayout(self.currentDetent)
+            self.applyDetentLayout()
+            self.view.layoutIfNeeded()
         } completion: { [weak self] finished in
             // A keyboard animation can interrupt entry while the sheet stays visible.
             guard let self, !self.isAnimatingDismissal,
@@ -408,12 +407,13 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
         if !hasPresented, !hasPreparedInitialState {
             hasPreparedInitialState = true
             backdropView.alpha = 0
+            applyDetentLayout()
             sheetContainerView.transform = transformForDismissal()
             return
         }
 
         guard hasPresented, !isAnimatingDismissal else { return }
-        applyDetentLayout(currentDetent)
+        applyDetentLayout()
     }
 
     override func accessibilityPerformEscape() -> Bool {
@@ -421,24 +421,15 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
         return true
     }
 
-    func embedPickerView(_ embeddedView: UIView) {
+    func embedPickerView(_ embeddedView: EmojiSheetUIView) {
+        pickerView = embeddedView
         embeddedView.translatesAutoresizingMaskIntoConstraints = false
         contentContainerView.addSubview(embeddedView)
 
-        if let pickerView = embeddedView as? EmojiSheetUIView {
-            pickerView.onSearchFocusChanged = { [weak self] focused in
-                self?.setSearchFocused(focused)
-            }
-            pickerView.onScrollIntentUp = { [weak self] in
-                self?.handleScrollIntentUp()
-            }
-            pickerView.onPullDownAtTopDrag = { [weak self] distance in
-                self?.updateSheetDrag(distance)
-            }
-            pickerView.onPullDownAtTopRelease = { [weak self] distance, velocity in
-                self?.finishSheetDrag(distance, velocity: velocity)
-            }
+        embeddedView.onSearchFocusChanged = { [weak self] focused in
+            self?.setSearchFocused(focused)
         }
+        embeddedView.sheetGestureDelegate = self
 
         NSLayoutConstraint.activate([
             embeddedView.topAnchor.constraint(equalTo: contentContainerView.topAnchor),
@@ -468,7 +459,7 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
         currentDetent = detent
 
         let updates = {
-            self.applyDetentLayout(detent)
+            self.applyDetentLayout()
             self.backdropView.alpha = Layout.backdropAlpha
             self.view.layoutIfNeeded()
         }
@@ -499,105 +490,91 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
     }
 
     private func handleKeyboardNotification(_ notification: Notification) {
-        guard let userInfo = notification.userInfo,
+        guard !isAnimatingDismissal, let userInfo = notification.userInfo,
               let endFrameValue = userInfo[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue
         else {
             return
         }
 
         let endFrame = endFrameValue.cgRectValue
+        let overlap = keyboardOverlap(for: endFrame)
+        guard overlap != keyboardOverlap else { return }
+        keyboardOverlap = overlap
         let duration = userInfo[UIResponder.keyboardAnimationDurationUserInfoKey] as? TimeInterval ?? 0.25
         let curveRaw = userInfo[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt ?? 7
         let animationOptions = UIView.AnimationOptions(rawValue: curveRaw << 16)
             .union(.beginFromCurrentState)
-
-        let overlap = keyboardOverlap(for: endFrame)
-        let wasKeyboardVisible = keyboardOverlap > 0
-        let targetDetent: Detent
-
-        if wasKeyboardVisible, overlap == 0 {
-            targetDetent = .medium
-        } else if overlap > 0, isSearchFocused {
-            targetDetent = .large
-        } else {
-            targetDetent = currentDetent
-        }
 
         UIView.animate(
             withDuration: duration,
             delay: 0,
             options: animationOptions
         ) {
-            self.keyboardOverlap = overlap
-            self.applyDetentLayout(targetDetent, keyboardOverlap: overlap)
-            self.backdropView.alpha = Layout.backdropAlpha
+            self.pickerView?.setSheetKeyboardDocked(overlap > 0)
+            self.applyDetentLayout()
             self.view.layoutIfNeeded()
-        } completion: { _ in
-            self.currentDetent = targetDetent
-            if overlap == 0 {
-                self.isSearchFocused = false
-                self.detentBeforeSearchFocus = nil
-            }
         }
     }
 
     private func keyboardOverlap(for endFrame: CGRect) -> CGFloat {
-        let convertedFrame = view.convert(endFrame, from: nil)
-        let overlap = view.bounds.maxY - convertedFrame.minY
-        return max(0, overlap - view.safeAreaInsets.bottom)
+        guard let screen = view.window?.windowScene?.screen else { return 0 }
+        let frame = view.convert(endFrame, from: screen.coordinateSpace)
+        let bounds = view.bounds
+        // A floating keyboard shouldn't move the entire sheet. The sheet's
+        // bottom anchor is the window edge, so docking includes the safe area.
+        guard frame.maxY >= bounds.maxY - 1, frame.minX <= bounds.minX + 1,
+              frame.maxX >= bounds.maxX - 1 else { return 0 }
+        let overlap = bounds.intersection(frame).height
+        return overlap > view.safeAreaInsets.bottom ? overlap : 0
     }
 
     private func setSearchFocused(_ focused: Bool) {
-        isSearchFocused = focused
-
+        guard !isAnimatingDismissal else { return }
         if focused {
             if detentBeforeSearchFocus == nil {
                 detentBeforeSearchFocus = currentDetent
             }
             setDetent(.large, animated: true)
-        } else if keyboardOverlap == 0, let previousDetent = detentBeforeSearchFocus {
+        } else if let previousDetent = detentBeforeSearchFocus {
             detentBeforeSearchFocus = nil
-            setDetent(previousDetent, animated: true)
+            setDetent(keyboardOverlap > 0 ? .medium : previousDetent, animated: true)
         }
     }
 
-    private func handleScrollIntentUp() {
-        guard !isAnimatingDismissal, currentDetent != .large else { return }
-        setDetent(.large, animated: true)
+    var canPullSheet: Bool {
+        if case .handle = drag { return false }
+        return !isAnimatingDismissal && currentDetent.acceptsGridPull(gestureEnabled: gestureEnabled)
     }
 
-    private func updateSheetDrag(_ distance: CGFloat) {
-        guard !isAnimatingDismissal, currentDetent == .large else { return }
-        dismissKeyboardForSheetDrag()
-
-        let adjustedDistance = max(0, distance * 0.7)
-        sheetContainerView.layer.removeAllAnimations()
-        sheetContainerView.transform = CGAffineTransform(translationX: 0, y: adjustedDistance)
-        let dismissalDistance = max(sheetContainerView.bounds.height, 1)
-        let progress = min(adjustedDistance / dismissalDistance, 1)
-        backdropView.alpha = Layout.backdropAlpha * (1 - progress * 0.5)
-    }
-
-    private func finishSheetDrag(_ distance: CGFloat, velocity: CGFloat) {
-        guard !isAnimatingDismissal, currentDetent == .large else { return }
-
-        let dismissalThreshold = max(sheetContainerView.bounds.height * 0.5, 1)
-        let shouldDismiss = distance >= dismissalThreshold || velocity >= 1400
-        if shouldDismiss {
-            requestDismiss()
-            return
-        }
-
-        UIView.animate(
-            withDuration: 0.2,
-            delay: 0,
-            usingSpringWithDamping: 0.9,
-            initialSpringVelocity: 0.1,
-            options: [.curveEaseOut]
-        ) {
-            self.applyDetentLayout(.large)
-            self.backdropView.alpha = Layout.backdropAlpha
-            self.view.layoutIfNeeded()
+    func handleGridGesture(_ gesture: EmojiGridDrag.Gesture) {
+        guard !isAnimatingDismissal else { return }
+        if case .handle = drag { return }
+        switch gesture {
+        case .expand:
+            guard currentDetent != .large else { return }
+            setDetent(.large, animated: true)
+        case .pull(let distance):
+            if drag == nil {
+                sheetContainerView.layer.removeAllAnimations()
+                dismissKeyboardForSheetDrag()
+            }
+            let adjustedDistance = max(0, distance * 0.7)
+            drag = .grid(adjustedDistance)
+            applyDetentLayout()
+            let progress = min(adjustedDistance / max(fullHeight, 1), 1)
+            backdropView.alpha = Layout.backdropAlpha * (1 - progress * 0.5)
+        case .release(let distance, let velocity):
+            guard case .grid = drag else { return }
+            drag = nil
+            if distance >= max(fullHeight * 0.5, 1) || velocity >= 1400 {
+                requestDismiss()
+            } else {
+                setDetent(currentDetent, animated: true)
+            }
+        case .cancel:
+            guard case .grid = drag else { return }
+            drag = nil
+            setDetent(currentDetent, animated: true)
         }
     }
 
@@ -611,6 +588,9 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
         let velocity = panGesture.velocity(in: sheetContainerView)
         guard abs(velocity.y) >= abs(velocity.x) else {
             return false
+        }
+        if !gestureEnabled {
+            return currentDetent == .medium && velocity.y < 0
         }
 
         if currentDetent == .large {
@@ -663,13 +643,17 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
         sheetContainerView.addSubview(grabberHitAreaView)
         grabberHitAreaView.addSubview(grabberView)
 
-        if gestureEnabled {
-            let panGesture = UIPanGestureRecognizer(target: self, action: #selector(handleSheetPan(_:)))
-            panGesture.delegate = self
-            sheetContainerView.addGestureRecognizer(panGesture)
-            panGestureRecognizer = panGesture
-        }
+        let panGesture = UIPanGestureRecognizer(target: self, action: #selector(handleSheetPan(_:)))
+        panGesture.delegate = self
+        let panTarget = gestureEnabled ? sheetContainerView : grabberHitAreaView
+        panTarget.addGestureRecognizer(panGesture)
+        panGestureRecognizer = panGesture
 
+        let sheetTopConstraint = sheetContainerView.topAnchor.constraint(
+            equalTo: view.safeAreaLayoutGuide.topAnchor,
+            constant: Layout.sheetTopInset
+        )
+        self.sheetTopConstraint = sheetTopConstraint
         let sheetBottomConstraint = sheetContainerView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         self.sheetBottomConstraint = sheetBottomConstraint
 
@@ -679,10 +663,7 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
             backdropView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             backdropView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
-            sheetContainerView.topAnchor.constraint(
-                equalTo: view.safeAreaLayoutGuide.topAnchor,
-                constant: Layout.sheetTopInset
-            ),
+            sheetTopConstraint,
             sheetContainerView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             sheetContainerView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             sheetBottomConstraint,
@@ -722,46 +703,35 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
 
     @objc private func handleSheetPan(_ gesture: UIPanGestureRecognizer) {
         guard !isAnimatingDismissal else { return }
-
-        let baseTranslation = translation(for: currentDetent)
-        let rawTranslation = baseTranslation + gesture.translation(in: view).y
-        let translationY = min(max(rawTranslation, 0), dismissalTranslation)
-        let mediumTranslation = translation(for: .medium)
-        let dismissableDistance = max(dismissalTranslation - mediumTranslation, 1)
-        let dismissProgress = max(0, translationY - mediumTranslation) / dismissableDistance
+        if case .grid = drag { return }
+        let translationY = gesture.translation(in: view).y
+        let deltaY = gestureEnabled ? translationY : min(translationY, 0)
+        let belowMedium = translation(for: currentDetent) + deltaY - translation(for: .medium)
 
         switch gesture.state {
-        case .changed:
-            if gesture.translation(in: view).y > 0 {
+        case .began, .changed:
+            if deltaY > 0 {
                 dismissKeyboardForSheetDrag()
             }
-            sheetContainerView.transform = CGAffineTransform(translationX: 0, y: translationY)
+            drag = .handle(deltaY)
+            applyDetentLayout()
+            let dismissalDistance = max(fullHeight - translation(for: .medium), 1)
+            let dismissProgress = min(max(0, belowMedium) / dismissalDistance, 1)
             backdropView.alpha = Layout.backdropAlpha * (1 - dismissProgress)
-        case .ended, .cancelled:
-            let velocityY = gesture.velocity(in: view).y
-            let shouldDismiss =
-                translationY > mediumTranslation + Layout.dismissTranslationThreshold ||
-                velocityY > Layout.dismissVelocityThreshold
-
-            if shouldDismiss {
-                requestDismiss()
+        case .cancelled, .failed:
+            drag = nil
+            setDetent(currentDetent, animated: true)
+        case .ended:
+            drag = nil
+            if let target = currentDetent.target(
+                deltaY: deltaY,
+                velocityY: gesture.velocity(in: view).y,
+                separation: translation(for: .medium) - translation(for: .large),
+                gestureEnabled: gestureEnabled
+            ) {
+                setDetent(target, animated: true)
             } else {
-                let targetDetent: Detent
-
-                switch currentDetent {
-                case .medium:
-                    let shouldExpand =
-                        translationY <= max(0, mediumTranslation - Layout.expandTranslationThreshold) ||
-                        velocityY <= Layout.expandVelocityThreshold
-                    targetDetent = shouldExpand ? .large : .medium
-                case .large:
-                    let shouldCollapse =
-                        translationY >= Layout.collapseTranslationThreshold ||
-                        velocityY >= Layout.collapseVelocityThreshold
-                    targetDetent = shouldCollapse ? .medium : .large
-                }
-
-                setDetent(targetDetent, animated: true)
+                requestDismiss()
             }
         default:
             break
@@ -769,36 +739,43 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
     }
 
     private func dismissKeyboardForSheetDrag() {
+        guard detentBeforeSearchFocus != nil else { return }
+        // The drag owns the destination. Ending editing mustn't restore a
+        // different detent underneath the finger.
+        detentBeforeSearchFocus = nil
         view.endEditing(true)
     }
 
-    private var dismissalTranslation: CGFloat {
-        sheetContainerView.bounds.height + view.safeAreaInsets.bottom + 24
+    private var fullHeight: CGFloat {
+        max(0, view.bounds.height - view.safeAreaInsets.top - Layout.sheetTopInset)
     }
 
-    private func applyDetentLayout(_ detent: Detent, keyboardOverlap overlap: CGFloat? = nil) {
-        let overlap = overlap ?? keyboardOverlap
-        sheetBottomConstraint?.constant = bottomConstraintConstant(for: detent, keyboardOverlap: overlap)
-        sheetContainerView.transform = transform(for: detent, keyboardOverlap: overlap)
-    }
-
-    private func transform(for detent: Detent, keyboardOverlap overlap: CGFloat? = nil) -> CGAffineTransform {
-        CGAffineTransform(translationX: 0, y: translation(for: detent, keyboardOverlap: overlap))
+    private func applyDetentLayout() {
+        // Lay out the actual viewport at each stop. Only an interactive pull
+        // below the resting position should move its bottom offscreen.
+        var top = translation(for: currentDetent)
+        var pull: CGFloat = 0
+        switch drag {
+        case .handle(let delta):
+            top = max(translation(for: .large), top + min(0, delta))
+            pull = max(0, delta)
+        case .grid(let distance):
+            pull = distance
+        case nil:
+            break
+        }
+        sheetTopConstraint?.constant = Layout.sheetTopInset + top
+        sheetBottomConstraint?.constant = -keyboardOverlap
+        sheetContainerView.transform = CGAffineTransform(translationX: 0, y: pull)
     }
 
     private func transformForDismissal() -> CGAffineTransform {
-        CGAffineTransform(translationX: 0, y: dismissalTranslation)
+        let distance = sheetContainerView.bounds.height + keyboardOverlap + view.safeAreaInsets.bottom + 24
+        return CGAffineTransform(translationX: 0, y: distance)
     }
 
-    private func bottomConstraintConstant(for detent: Detent, keyboardOverlap overlap: CGFloat? = nil) -> CGFloat {
-        let overlap = overlap ?? keyboardOverlap
-        guard overlap > 0 else { return 0 }
-        return -overlap - translation(for: detent, keyboardOverlap: overlap)
-    }
-
-    private func translation(for detent: Detent, keyboardOverlap overlap: CGFloat? = nil) -> CGFloat {
-        let fullHeight = max(0, view.bounds.height - view.safeAreaInsets.top - Layout.sheetTopInset)
-        let availableHeight = max(0, fullHeight - (overlap ?? keyboardOverlap))
+    private func translation(for detent: Detent) -> CGFloat {
+        let availableHeight = max(0, fullHeight - keyboardOverlap)
         let visibleHeight = visibleHeight(for: detent, availableHeight: availableHeight, fullHeight: fullHeight)
         return max(0, availableHeight - visibleHeight)
     }

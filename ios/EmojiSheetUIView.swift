@@ -103,9 +103,10 @@ class EmojiSheetUIView: UIView,
         didSet { if let v = noResultsText { emptyStateLabel.text = v } }
     }
     var onSearchFocusChanged: ((Bool) -> Void)?
-    var onScrollIntentUp: (() -> Void)?
-    var onPullDownAtTopDrag: ((CGFloat) -> Void)?
-    var onPullDownAtTopRelease: ((CGFloat, CGFloat) -> Void)?
+    var sheetGestureDelegate: EmojiSheetGestureDelegate? {
+        get { gridView.sheetGestureDelegate }
+        set { gridView.sheetGestureDelegate = newValue }
+    }
 
     // MARK: - Configurable Properties
 
@@ -177,17 +178,7 @@ class EmojiSheetUIView: UIView,
 
     // Bottom bar mode views
     private var bottomBarBlurView: UIVisualEffectView?
-    private var isLayoutConfigured = false
-
-    // Constraint references for dynamic layout
-    private var searchBarTopConstraint: NSLayoutConstraint?
-    private var categoryStripTopConstraint: NSLayoutConstraint?
-    private var gridViewTopConstraint: NSLayoutConstraint?
-    private var gridViewBottomConstraint: NSLayoutConstraint?
-    private var categoryStripLeadingConstraint: NSLayoutConstraint?
-    private var categoryStripTrailingConstraint: NSLayoutConstraint?
-    private var categoryStripHeightConstraint: NSLayoutConstraint?
-    private var categoryStripBottomConstraint: NSLayoutConstraint?
+    private var placementConstraints: [NSLayoutConstraint] = []
 
     private static let frequentlyUsedKey = "EmojiSheet_FrequentlyUsed"
 
@@ -207,9 +198,10 @@ class EmojiSheetUIView: UIView,
 
     // MARK: - Init
 
-    override init(frame: CGRect) {
+    init(frame: CGRect = .zero, isModal: Bool = false) {
         super.init(frame: frame)
         setupViews()
+        if !isModal { registerKeyboardNotifications() }
     }
 
     required init?(coder: NSCoder) {
@@ -244,7 +236,19 @@ class EmojiSheetUIView: UIView,
         categoryStrip.delegate = self
         gridView.delegate = self
 
-        registerKeyboardNotifications()
+        NSLayoutConstraint.activate([
+            searchBar.topAnchor.constraint(equalTo: topAnchor, constant: LayoutConstants.searchBarTopSpacing),
+            searchBar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: LayoutConstants.searchBarHorizontalInset),
+            searchBar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -LayoutConstants.searchBarHorizontalInset),
+            searchBar.heightAnchor.constraint(equalToConstant: LayoutConstants.searchBarHeight),
+            gridView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            gridView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            gridView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            emptyStateLabel.topAnchor.constraint(equalTo: gridView.topAnchor, constant: 40),
+            emptyStateLabel.leadingAnchor.constraint(equalTo: leadingAnchor),
+            emptyStateLabel.trailingAnchor.constraint(equalTo: trailingAnchor),
+            categoryStrip.heightAnchor.constraint(equalToConstant: LayoutConstants.categoryStripHeight),
+        ])
         configureLayout()
         applyLayoutDirection()
     }
@@ -267,12 +271,7 @@ class EmojiSheetUIView: UIView,
     }
 
     private func configureLayout() {
-        // Remove old dynamic constraints
-        [searchBarTopConstraint, categoryStripTopConstraint, gridViewTopConstraint,
-         gridViewBottomConstraint, categoryStripLeadingConstraint, categoryStripTrailingConstraint,
-         categoryStripHeightConstraint, categoryStripBottomConstraint].compactMap { $0 }.forEach {
-            $0.isActive = false
-        }
+        NSLayoutConstraint.deactivate(placementConstraints)
 
         // Remove old bottom bar blur + shadow wrapper if present
         bottomBarBlurView?.superview?.removeFromSuperview()
@@ -281,22 +280,9 @@ class EmojiSheetUIView: UIView,
         // Search bar visibility
         searchBar.isHidden = !showSearch
 
-        let isBottomBar = categoryBarPosition == "bottom"
-
-        // Always set these constraints for searchBar
-        let searchBarLeading = searchBar.leadingAnchor.constraint(
-            equalTo: leadingAnchor, constant: LayoutConstants.searchBarHorizontalInset)
-        let searchBarTrailing = searchBar.trailingAnchor.constraint(
-            equalTo: trailingAnchor, constant: -LayoutConstants.searchBarHorizontalInset)
-        let searchBarHeight = searchBar.heightAnchor.constraint(
-            equalToConstant: LayoutConstants.searchBarHeight)
-
-        // Empty state
-        let emptyTop = emptyStateLabel.topAnchor.constraint(equalTo: gridView.topAnchor, constant: 40)
-        let emptyLeading = emptyStateLabel.leadingAnchor.constraint(equalTo: leadingAnchor)
-        let emptyTrailing = emptyStateLabel.trailingAnchor.constraint(equalTo: trailingAnchor)
-
-        if isBottomBar {
+        let contentTop = showSearch ? searchBar.bottomAnchor : topAnchor
+        let spacing = showSearch ? LayoutConstants.searchBarBottomSpacing : LayoutConstants.searchBarTopSpacing
+        if categoryBarPosition == "bottom" {
             // Bottom bar mode: floating pill with blur at bottom
             // Shadow wrapper (can't put shadow on clipsToBounds view)
             let shadowWrapper = UIView()
@@ -328,21 +314,6 @@ class EmojiSheetUIView: UIView,
             blurView.contentView.addSubview(categoryStrip)
             categoryStrip.translatesAutoresizingMaskIntoConstraints = false
 
-            // Search bar at top
-            searchBarTopConstraint = searchBar.topAnchor.constraint(
-                equalTo: topAnchor, constant: LayoutConstants.searchBarTopSpacing)
-
-            // Grid below search (or top if no search)
-            if showSearch {
-                gridViewTopConstraint = gridView.topAnchor.constraint(
-                    equalTo: searchBar.bottomAnchor, constant: LayoutConstants.searchBarBottomSpacing)
-            } else {
-                gridViewTopConstraint = gridView.topAnchor.constraint(
-                    equalTo: topAnchor, constant: LayoutConstants.searchBarTopSpacing)
-            }
-
-            gridViewBottomConstraint = gridView.bottomAnchor.constraint(equalTo: bottomAnchor)
-
             // Floating pill: inset from edges, above safe area
             let pillBottom = shadowWrapper.bottomAnchor.constraint(
                 equalTo: safeAreaLayoutGuide.bottomAnchor,
@@ -356,30 +327,17 @@ class EmojiSheetUIView: UIView,
             let pillHeight = shadowWrapper.heightAnchor.constraint(
                 equalToConstant: LayoutConstants.categoryStripHeight)
 
-            // Category strip fills the blur view
-            categoryStripLeadingConstraint = categoryStrip.leadingAnchor.constraint(equalTo: blurView.contentView.leadingAnchor)
-            categoryStripTrailingConstraint = categoryStrip.trailingAnchor.constraint(equalTo: blurView.contentView.trailingAnchor)
-            categoryStripTopConstraint = categoryStrip.topAnchor.constraint(equalTo: blurView.contentView.topAnchor)
-            categoryStripHeightConstraint = categoryStrip.heightAnchor.constraint(
-                equalToConstant: LayoutConstants.categoryStripHeight)
-
-            NSLayoutConstraint.activate([
-                searchBarTopConstraint!, searchBarLeading, searchBarTrailing, searchBarHeight,
-                gridViewTopConstraint!, gridViewBottomConstraint!,
-                gridView.leadingAnchor.constraint(equalTo: leadingAnchor),
-                gridView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            placementConstraints = [
+                gridView.topAnchor.constraint(equalTo: contentTop, constant: spacing),
                 pillBottom, pillLeading, pillTrailing, pillHeight,
-                categoryStripLeadingConstraint!, categoryStripTrailingConstraint!,
-                categoryStripTopConstraint!, categoryStripHeightConstraint!,
-                emptyTop, emptyLeading, emptyTrailing,
-            ])
+                categoryStrip.leadingAnchor.constraint(equalTo: blurView.contentView.leadingAnchor),
+                categoryStrip.trailingAnchor.constraint(equalTo: blurView.contentView.trailingAnchor),
+                categoryStrip.topAnchor.constraint(equalTo: blurView.contentView.topAnchor),
+            ]
 
             // Bottom content inset so grid content scrolls above the floating bar
-            let floatingBarTotalHeight = LayoutConstants.categoryStripHeight
+            baseGridBottomInset = LayoutConstants.categoryStripHeight
                 + LayoutConstants.floatingBarBottomInset * 2
-            baseGridBottomInset = floatingBarTotalHeight
-            applyGridBottomInset()
-
         } else {
             // Top bar mode (default)
             // Make sure categoryStrip is in self (not in blur)
@@ -390,39 +348,22 @@ class EmojiSheetUIView: UIView,
             }
 
             baseGridBottomInset = 0
-            applyGridBottomInset()
-
-            searchBarTopConstraint = searchBar.topAnchor.constraint(
-                equalTo: topAnchor, constant: LayoutConstants.searchBarTopSpacing)
-
-            if showSearch {
-                categoryStripTopConstraint = categoryStrip.topAnchor.constraint(
-                    equalTo: searchBar.bottomAnchor, constant: LayoutConstants.searchBarBottomSpacing)
-            } else {
-                categoryStripTopConstraint = categoryStrip.topAnchor.constraint(
-                    equalTo: topAnchor, constant: LayoutConstants.searchBarTopSpacing)
-            }
-
-            categoryStripLeadingConstraint = categoryStrip.leadingAnchor.constraint(equalTo: leadingAnchor)
-            categoryStripTrailingConstraint = categoryStrip.trailingAnchor.constraint(equalTo: trailingAnchor)
-            categoryStripHeightConstraint = categoryStrip.heightAnchor.constraint(
-                equalToConstant: LayoutConstants.categoryStripHeight)
-
-            gridViewTopConstraint = gridView.topAnchor.constraint(equalTo: categoryStrip.bottomAnchor)
-            gridViewBottomConstraint = gridView.bottomAnchor.constraint(equalTo: bottomAnchor)
-
-            NSLayoutConstraint.activate([
-                searchBarTopConstraint!, searchBarLeading, searchBarTrailing, searchBarHeight,
-                categoryStripTopConstraint!, categoryStripLeadingConstraint!,
-                categoryStripTrailingConstraint!, categoryStripHeightConstraint!,
-                gridViewTopConstraint!, gridViewBottomConstraint!,
-                gridView.leadingAnchor.constraint(equalTo: leadingAnchor),
-                gridView.trailingAnchor.constraint(equalTo: trailingAnchor),
-                emptyTop, emptyLeading, emptyTrailing,
-            ])
+            placementConstraints = [
+                categoryStrip.topAnchor.constraint(equalTo: contentTop, constant: spacing),
+                categoryStrip.leadingAnchor.constraint(equalTo: leadingAnchor),
+                categoryStrip.trailingAnchor.constraint(equalTo: trailingAnchor),
+                gridView.topAnchor.constraint(equalTo: categoryStrip.bottomAnchor),
+            ]
         }
 
-        isLayoutConfigured = true
+        NSLayoutConstraint.activate(placementConstraints)
+        applyGridBottomInset()
+    }
+
+    // The modal controller already sizes the picker to end at the keyboard.
+    func setSheetKeyboardDocked(_ docked: Bool) {
+        keyboardGridBottomInset = docked ? LayoutConstants.keyboardBottomSpacing : 0
+        applyGridBottomInset()
     }
 
     private func registerKeyboardNotifications() {
@@ -460,7 +401,8 @@ class EmojiSheetUIView: UIView,
     }
 
     private func applyGridBottomInset(animatedWith notification: Notification? = nil) {
-        let inset = baseGridBottomInset + keyboardGridBottomInset
+        let barInset = bottomBarBlurView?.superview?.isHidden == true ? 0 : baseGridBottomInset
+        let inset = barInset + keyboardGridBottomInset
         guard
             let notification,
             let duration = notification.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? TimeInterval,
@@ -866,6 +808,7 @@ class EmojiSheetUIView: UIView,
         onSearchFocusChanged?(true)
         if categoryBarPosition == "bottom" {
             bottomBarBlurView?.superview?.isHidden = true
+            applyGridBottomInset()
         }
     }
 
@@ -873,6 +816,7 @@ class EmojiSheetUIView: UIView,
         onSearchFocusChanged?(false)
         if categoryBarPosition == "bottom" {
             bottomBarBlurView?.superview?.isHidden = false
+            applyGridBottomInset()
         }
     }
 
@@ -898,18 +842,6 @@ class EmojiSheetUIView: UIView,
 
     func gridView(_ gridView: EmojiGridView, didScrollToSectionAt index: Int) {
         categoryStrip.selectCategory(at: index)
-    }
-
-    func gridViewDidRequestSheetExpansion(_ gridView: EmojiGridView) {
-        onScrollIntentUp?()
-    }
-
-    func gridView(_ gridView: EmojiGridView, didDragSheetDown distance: CGFloat) {
-        onPullDownAtTopDrag?(distance)
-    }
-
-    func gridView(_ gridView: EmojiGridView, didReleaseSheetDown distance: CGFloat, velocity: CGFloat) {
-        onPullDownAtTopRelease?(distance, velocity)
     }
 }
 
