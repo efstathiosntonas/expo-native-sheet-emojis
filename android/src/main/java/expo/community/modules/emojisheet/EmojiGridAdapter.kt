@@ -156,11 +156,11 @@ class EmojiGridAdapter(
                 val container = FrameLayout(parent.context).apply {
                     layoutParams = RecyclerView.LayoutParams(
                         RecyclerView.LayoutParams.MATCH_PARENT,
-                        EmojiGridMetrics.cellHeightPx(emojiTextSize, density)
+                        EmojiGridMetrics.emojiCellPx(emojiTextSize, parent.context.resources.displayMetrics)
                     )
                 }
                 val tv = AppCompatTextView(parent.context).apply {
-                    setTextSize(TypedValue.COMPLEX_UNIT_DIP, emojiTextSize)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, emojiTextSize)
                     gravity = Gravity.CENTER
                     layoutParams = FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT,
@@ -210,8 +210,8 @@ class EmojiGridAdapter(
                 h.textView.text = displayEmoji(item.entry)
                 h.container.contentDescription = item.entry.name
                 h.container.isHapticFeedbackEnabled = enableHaptics
-                h.textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, emojiTextSize)
-                val cellHeight = EmojiGridMetrics.cellHeightPx(emojiTextSize, h.container.resources.displayMetrics.density)
+                h.textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, emojiTextSize)
+                val cellHeight = EmojiGridMetrics.emojiCellPx(emojiTextSize, h.container.resources.displayMetrics)
                 h.container.layoutParams.let { params ->
                     if (params.height != cellHeight) {
                         params.height = cellHeight

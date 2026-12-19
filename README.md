@@ -318,7 +318,7 @@ A declarative React component that renders the emoji picker inline.
 | layoutDirection | `'auto' \| 'ltr' \| 'rtl'` | `'auto'` | UI layout direction. `'auto'` follows the device locale; use `'ltr'` or `'rtl'` to force a direction. |
 | categoryBarPosition | `'top' \| 'bottom'` | `'top'` | Position of the category tab bar |
 | columns | `number` | `7` | Number of emoji columns in the grid |
-| emojiSize | `number` | `32` | Emoji glyph size in points (dp on Android, not scaled by the system font size). Rows are at least 48 tall and grow to 1.5× this size |
+| emojiSize | `number` | `32` | Emoji glyph size in points (sp on Android, so it follows the system font size). Rows are at least 48 tall and grow to 1.5× the rendered glyph |
 | recentLimit | `number` | `30` | Maximum number of recently used emojis shown. Each selection trims the stored history to the newest 200 entries, or to the largest `recentLimit` plus excluded emoji count among mounted pickers when that is higher. |
 | showSearch | `boolean` | `true` | Whether to show the search bar |
 | showRecents | `boolean` | `true` | Whether to show the frequently used section |
@@ -367,7 +367,7 @@ All theme fields with their purpose:
 | layoutDirection | `'auto' \| 'ltr' \| 'rtl'` | `'auto'` | UI layout direction. `'auto'` follows the device locale; use `'ltr'` or `'rtl'` to force a direction. |
 | categoryBarPosition | `'top' \| 'bottom'` | `'top'` | Position of the category tab bar |
 | columns | `number` | `7` | Number of columns in the emoji grid |
-| emojiSize | `number` | `32` | Emoji glyph size in points (dp on Android). Rows grow to 1.5× this size, minimum 48 |
+| emojiSize | `number` | `32` | Emoji glyph size in points (sp on Android). Rows grow to 1.5× the rendered glyph, minimum 48 |
 | recentLimit | `number` | `30` | Max frequently used emojis. Stored history is trimmed as described for `EmojiSheetView`. |
 | showSearch | `boolean` | `true` | Show the search bar |
 | showRecents | `boolean` | `true` | Show the frequently used section |
@@ -424,7 +424,7 @@ await EmojiSheetModule.present({
 | layoutDirection | `'auto' \| 'ltr' \| 'rtl'` | `'auto'` | UI layout direction |
 | categoryBarPosition | `'top' \| 'bottom'` | `'top'` | Category bar placement |
 | columns | `number` | `7` | Grid column count |
-| emojiSize | `number` | `32` | Emoji glyph size (points/dp); rows grow to fit |
+| emojiSize | `number` | `32` | Emoji glyph size (points/sp); rows grow to fit |
 | recentLimit | `number` | `30` | Max recent emojis |
 | showSearch | `boolean` | `true` | Show search bar |
 | showRecents | `boolean` | `true` | Show recents section |
