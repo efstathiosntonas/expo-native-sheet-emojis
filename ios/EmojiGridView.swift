@@ -3,13 +3,18 @@ import UIKit
 protocol EmojiGridViewDelegate: AnyObject {
     func gridView(_ gridView: EmojiGridView, didSelectEmoji emoji: String, item: EmojiItem)
     func gridView(_ gridView: EmojiGridView, didScrollToSectionAt index: Int)
-    func gridViewDidRequestSheetExpansion(_ gridView: EmojiGridView)
-    func gridView(_ gridView: EmojiGridView, didDragSheetDown distance: CGFloat)
-    func gridView(_ gridView: EmojiGridView, didReleaseSheetDown distance: CGFloat, velocity: CGFloat)
 }
 
 class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegate {
+    enum SheetGesture {
+        case expand
+        case pull(CGFloat)
+        case release(distance: CGFloat, velocity: CGFloat)
+        case cancel
+    }
+
     weak var delegate: EmojiGridViewDelegate?
+    var onSheetGesture: ((SheetGesture) -> Void)?
 
     var columns: Int = 7 {
         didSet { if columns != oldValue { rebuildLayout() } }
@@ -34,8 +39,6 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
     private var isScrollingProgrammatically = false
     private var lastContentOffsetY: CGFloat = 0
     private var didRequestSheetExpansionDuringDrag = false
-    private var lastPullDownDragDistance: CGFloat = 0
-    private var isHandlingTopPullDrag = false
     private let topPullActivationThreshold: CGFloat = 32
     private var topPullStartTranslationY: CGFloat?
 
@@ -69,6 +72,7 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
             withReuseIdentifier: "SectionHeader"
         )
         collectionView.keyboardDismissMode = .none
+        collectionView.panGestureRecognizer.addTarget(self, action: #selector(handlePullEnd(_:)))
         addSubview(collectionView)
 
         NSLayoutConstraint.activate([
@@ -150,7 +154,6 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
 
     func scrollToSection(_ index: Int) {
         guard index < sections.count, !sections[index].data.isEmpty else { return }
-        isScrollingProgrammatically = true
         let indexPath = IndexPath(item: 0, section: index)
         // The header pins to the visible bounds, so its queried origin.y can be the
         // sticky position rather than the section's natural top. Items never pin, so
@@ -168,14 +171,14 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
                 collectionView.contentSize.height - collectionView.bounds.height + collectionView.adjustedContentInset.bottom
             )
             let target = min(max(sectionTop - collectionView.adjustedContentInset.top, minOffset), maxOffset)
-            collectionView.setContentOffset(CGPoint(x: 0, y: target), animated: true)
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-            self?.isScrollingProgrammatically = false
+            let shouldAnimate = abs(collectionView.contentOffset.y - target) > 0.5
+            isScrollingProgrammatically = shouldAnimate
+            collectionView.setContentOffset(CGPoint(x: 0, y: target), animated: shouldAnimate)
         }
     }
 
     func scrollToTop() {
+        isScrollingProgrammatically = false
         let topOffset = CGPoint(x: 0, y: -collectionView.adjustedContentInset.top)
         collectionView.setContentOffset(topOffset, animated: false)
     }
@@ -278,40 +281,12 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        guard !isScrollingProgrammatically else { return }
         dismissSkinTonePicker()
 
-        let currentOffsetY = scrollView.contentOffset.y
-        let deltaY = currentOffsetY - lastContentOffsetY
-        if scrollView.isDragging, deltaY > 2, !didRequestSheetExpansionDuringDrag {
-            didRequestSheetExpansionDuringDrag = true
-            delegate?.gridViewDidRequestSheetExpansion(self)
+        if scrollView.isDragging, let onSheetGesture {
+            handleSheetDrag(scrollView, send: onSheetGesture)
         }
-
-        let topOffsetY = -scrollView.adjustedContentInset.top
-        let downwardDrag = scrollView.panGestureRecognizer.translation(in: scrollView).y
-        let isAtTop = currentOffsetY <= topOffsetY + 1
-        if scrollView.isDragging, isHandlingTopPullDrag {
-            scrollView.contentOffset.y = topOffsetY
-            let baselineTranslation = topPullStartTranslationY ?? downwardDrag
-            let dragDistance = max(0, downwardDrag - baselineTranslation)
-            lastPullDownDragDistance = dragDistance
-            delegate?.gridView(self, didDragSheetDown: dragDistance)
-        } else if scrollView.isDragging,
-                  isAtTop,
-                  downwardDrag > topPullActivationThreshold
-        {
-            isHandlingTopPullDrag = true
-            topPullStartTranslationY = downwardDrag
-            scrollView.contentOffset.y = topOffsetY
-            lastPullDownDragDistance = 0
-            delegate?.gridView(self, didDragSheetDown: 0)
-        } else if isHandlingTopPullDrag {
-            lastPullDownDragDistance = 0
-            delegate?.gridView(self, didDragSheetDown: 0)
-        }
-
-        lastContentOffsetY = currentOffsetY
+        guard !isScrollingProgrammatically else { return }
 
         // Use a point just below the top of the visible area to determine the current section
         let probeY = collectionView.contentOffset.y + 80
@@ -333,28 +308,47 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
         }
     }
 
+    private func handleSheetDrag(_ scrollView: UIScrollView, send: (SheetGesture) -> Void) {
+        let currentOffsetY = scrollView.contentOffset.y
+        let deltaY = currentOffsetY - lastContentOffsetY
+        lastContentOffsetY = currentOffsetY
+        let top = -scrollView.adjustedContentInset.top
+        let translation = scrollView.panGestureRecognizer.translation(in: scrollView).y
+        if topPullStartTranslationY == nil, currentOffsetY <= top + 1, translation > topPullActivationThreshold {
+            topPullStartTranslationY = translation
+        }
+        if let start = topPullStartTranslationY {
+            if currentOffsetY != top { scrollView.contentOffset.y = top }
+            send(.pull(max(0, translation - start)))
+        } else if deltaY > 2, !didRequestSheetExpansionDuringDrag {
+            didRequestSheetExpansionDuringDrag = true
+            send(.expand)
+        }
+    }
+
+    // The scroll delegate's end-drag callback doesn't distinguish a cancelled pan.
+    @objc private func handlePullEnd(_ pan: UIPanGestureRecognizer) {
+        guard let start = topPullStartTranslationY else { return }
+        switch pan.state {
+        case .ended:
+            topPullStartTranslationY = nil
+            let distance = max(0, pan.translation(in: collectionView).y - start)
+            onSheetGesture?(.release(distance: distance, velocity: pan.velocity(in: collectionView).y))
+        case .cancelled, .failed:
+            topPullStartTranslationY = nil
+            onSheetGesture?(.cancel)
+        default:
+            break
+        }
+    }
+
+    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+        isScrollingProgrammatically = false
+    }
+
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        isScrollingProgrammatically = false
         lastContentOffsetY = scrollView.contentOffset.y
-        didRequestSheetExpansionDuringDrag = false
-        lastPullDownDragDistance = 0
-        isHandlingTopPullDrag = false
-        topPullStartTranslationY = nil
-    }
-
-    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
-        if isHandlingTopPullDrag {
-            let releaseVelocity = scrollView.panGestureRecognizer.velocity(in: scrollView).y
-            delegate?.gridView(self, didReleaseSheetDown: lastPullDownDragDistance, velocity: releaseVelocity)
-            lastPullDownDragDistance = 0
-            isHandlingTopPullDrag = false
-        }
-        topPullStartTranslationY = nil
-        if !decelerate {
-            didRequestSheetExpansionDuringDrag = false
-        }
-    }
-
-    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
         didRequestSheetExpansionDuringDrag = false
         topPullStartTranslationY = nil
     }
