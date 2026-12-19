@@ -310,8 +310,8 @@ A declarative React component that renders the emoji picker inline.
 | Prop | Type | Default | Description |
 |-|-|-|-|
 | onEmojiSelected | `(emoji: string, name: string, id: string) => void` | required | Called when an emoji is tapped |
-| onDismiss | `() => void` | -- | Called when the picker is dismissed (View API only, not Embedded view) |
-| onOpen | `() => void` | -- | Called when the picker becomes visible |
+| onDismiss | `() => void` | -- | Called once after each `onOpen` when the picker leaves the window or unmounts. A detach that lasts more than one main-loop turn while the component stays mounted (tab switch, a navigator that detaches inactive screens, `removeClippedSubviews`) also counts. |
+| onOpen | `() => void` | -- | Called each time the picker is attached to a window, including when a detached picker comes back |
 | theme | `EmojiSheetTheme \| 'dark' \| 'light' \| 'system'` | `'light'` | Theme configuration |
 | translations | `EmojiSheetTranslations` | -- | Localized strings |
 | layoutDirection | `'auto' \| 'ltr' \| 'rtl'` | `'auto'` | UI layout direction. `'auto'` follows the device locale; use `'ltr'` or `'rtl'` to force a direction. |
