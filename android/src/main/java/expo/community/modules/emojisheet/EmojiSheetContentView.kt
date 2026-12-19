@@ -92,9 +92,9 @@ class EmojiSheetContentView(
     }
 
     fun updateRecentLimit(limit: Int) {
-        if (pickerView.recentLimit == limit) return
+        val previous = pickerView.recentLimit
         pickerView.recentLimit = limit
-        needsGridRebuild = true
+        if (pickerView.recentLimit != previous) needsGridRebuild = true
     }
 
     fun updateShowSearch(show: Boolean) {

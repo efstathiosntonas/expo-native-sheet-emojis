@@ -7,4 +7,11 @@ internal object PickerInputs {
     fun emojiSize(value: Float? = null): Float = value?.takeIf { it.isFinite() && it > 0 } ?: 32f
 
     fun recentLimit(value: Int? = null): Int = value?.coerceAtLeast(0) ?: 30
+
+    fun categoryNames(value: Any?): Map<String, String>? {
+        val entries = (value as? Map<*, *>)?.entries ?: return null
+        return entries.associate { (key, name) ->
+            (key as? String ?: return null) to (name as? String ?: return null)
+        }
+    }
 }

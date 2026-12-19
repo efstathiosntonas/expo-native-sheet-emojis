@@ -172,8 +172,7 @@ class EmojiSheetModule : Module() {
         val backdropOpacity = (options["backdropOpacity"] as? Number)?.toFloat()
         val categoryBarPosition = options["categoryBarPosition"] as? String ?: "top"
         val layoutDirection = options["layoutDirection"] as? String ?: "auto"
-        @Suppress("UNCHECKED_CAST")
-        val categoryNames = options["categoryNames"] as? Map<String, String>
+        val categoryNames = PickerInputs.categoryNames(options["categoryNames"])
         @Suppress("UNCHECKED_CAST")
         val excludeEmojis = ((options["excludeEmojis"] as? List<*>)?.filterIsInstance<String>() ?: emptyList()).toSet()
 

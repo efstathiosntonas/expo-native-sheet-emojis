@@ -20,4 +20,13 @@ fun main() {
     check(PickerInputs.recentLimit(0) == 0)
     check(PickerInputs.recentLimit(5) == 5)
     check(PickerInputs.recentLimit(null) == 30)
+    check(PickerInputs.recentLimit(-1) == PickerInputs.recentLimit(0))
+
+    check(PickerInputs.categoryNames(null) == null)
+    check(PickerInputs.categoryNames("flags") == null)
+    check(PickerInputs.categoryNames(mapOf("flags" to 1.0)) == null)
+    check(PickerInputs.categoryNames(mapOf("flags" to "Banderas", "objects" to null)) == null)
+    check(PickerInputs.categoryNames(mapOf(1 to "Banderas")) == null)
+    check(PickerInputs.categoryNames(emptyMap<String, String>()) == emptyMap<String, String>())
+    check(PickerInputs.categoryNames(mapOf("flags" to "Banderas")) == mapOf("flags" to "Banderas"))
 }
