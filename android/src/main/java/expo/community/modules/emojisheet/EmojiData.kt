@@ -108,10 +108,6 @@ object EmojiData {
             .lowercase(Locale.ROOT)
     }
 
-    fun normalizedSearchVariants(text: String): Set<String> {
-        return setOf(normalizeSearchText(text)).filter { it.isNotBlank() }.toSet()
-    }
-
     fun normalizedSearchKeywords(keywords: List<String>): List<String> {
         return keywords
             .asSequence()
