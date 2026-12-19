@@ -3,17 +3,18 @@
   "version": "1.0.0",
   "main": "index.ts",
   "scripts": {
-    "postinstall": "ln -sf ../../ node_modules/expo-native-sheet-emojis",
+    "postinstall": "ln -sfn ../../ node_modules/expo-native-sheet-emojis",
     "start": "expo start",
     "android": "expo run:android",
-    "ios": "expo run:ios",
-    "web": "expo start --web"
+    "ios": "expo run:ios"
   },
   "dependencies": {
     "expo": "~55.0.7",
     "expo-status-bar": "~55.0.4",
+    "expo-system-ui": "~55.0.10",
     "react": "19.2.0",
-    "react-native": "0.83.2"
+    "react-native": "0.83.2",
+    "react-native-safe-area-context": "~5.6.2"
   },
   "devDependencies": {
     "@types/react": "~19.2.2",
