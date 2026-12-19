@@ -51,7 +51,7 @@ class EmojiSheetModule : Module() {
         ModuleDefinition {
             Name("EmojiSheet")
 
-            Events("onSheetOpened")
+            Events("onSheetOpened", "onEmojiSheetViewDismissed")
 
             OnCreate {
                 val ctx = appContext.reactContext ?: return@OnCreate

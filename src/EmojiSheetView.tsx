@@ -1,8 +1,18 @@
-import { requireNativeView } from 'expo';
+import { type NativeModule, requireNativeModule, requireNativeView } from 'expo';
 import * as React from 'react';
 import type { EmojiSheetNativeViewProps, EmojiSheetViewProps } from './EmojiSheetModule.types';
 
 const NativeView: React.ComponentType<EmojiSheetNativeViewProps> = requireNativeView('EmojiSheet');
+
+type ViewEvent = { nativeEvent: { attachmentId?: string } };
+declare class ViewEvents extends NativeModule<{
+  onEmojiSheetViewDismissed: (event: { attachmentId: string }) => void;
+}> {}
+const viewEvents = requireNativeModule<ViewEvents>('EmojiSheet');
+type Attachment = {
+  id?: string;
+  subscription?: ReturnType<ViewEvents['addListener']>;
+};
 
 export default function EmojiSheetView({
   onEmojiSelected,
@@ -23,29 +33,32 @@ export default function EmojiSheetView({
   excludeEmojis,
   ...rest
 }: EmojiSheetViewProps) {
-  const dismissed = React.useRef(false);
+  const attachment = React.useRef<Attachment | null>(null);
   const latestDismiss = React.useRef(onDismiss);
   const mounted = React.useRef(false);
 
-  React.useLayoutEffect(() => {
+  React.useInsertionEffect(() => {
     latestDismiss.current = onDismiss;
   }, [onDismiss]);
 
-  const notifyDismiss = React.useCallback(() => {
-    if (dismissed.current) return;
-    dismissed.current = true;
-    latestDismiss.current?.();
+  const notifyDismiss = React.useCallback((id?: string) => {
+    const current = attachment.current;
+    if (!current || current.id !== id) return;
+    attachment.current = null;
+    current.subscription?.remove();
+    const dismiss = latestDismiss.current;
+    dismiss?.();
   }, []);
 
-  React.useLayoutEffect(() => {
+  // Unlike layout effects, insertion effects survive Activity and Suspense hides.
+  React.useInsertionEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
-      // Fabric can remove the native event target before the deferred detach
-      // event arrives. Ignore a synchronous Strict Mode remount.
-      queueMicrotask(() => {
-        if (!mounted.current) notifyDismiss();
-      });
+      // Fabric may drop the native detach event. Let the commit finish before
+      // invoking a handler that could schedule an update.
+      const current = attachment.current;
+      if (current) queueMicrotask(() => notifyDismiss(current.id));
     };
   }, [notifyDismiss]);
 
@@ -70,9 +83,23 @@ export default function EmojiSheetView({
       onEmojiSelected={({ nativeEvent }) => {
         onEmojiSelected(nativeEvent.emoji, nativeEvent.name, nativeEvent.id);
       }}
-      onDismiss={notifyDismiss}
-      onOpen={() => {
-        dismissed.current = false;
+      onDismiss={(event: ViewEvent) => notifyDismiss(event?.nativeEvent?.attachmentId)}
+      onOpen={(event: ViewEvent) => {
+        if (!mounted.current) return;
+        const id = event?.nativeEvent?.attachmentId;
+        const previous = attachment.current;
+        if (previous) {
+          if (previous.id === id) return;
+          notifyDismiss(previous.id);
+        }
+        // Deleting an already hidden Activity can skip even insertion cleanup.
+        // New native builds also report the detach independently of Fabric.
+        const subscription = id
+          ? viewEvents.addListener('onEmojiSheetViewDismissed', ({ attachmentId }) =>
+              notifyDismiss(attachmentId)
+            )
+          : undefined;
+        attachment.current = { id, subscription };
         onOpen?.();
       }}
     />

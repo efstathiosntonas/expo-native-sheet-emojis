@@ -22,7 +22,7 @@ public class EmojiSheetModule: Module {
     public func definition() -> ModuleDefinition {
         Name("EmojiSheet")
 
-        Events("onSheetOpened")
+        Events("onSheetOpened", "onEmojiSheetViewDismissed")
 
         OnCreate {
             EmojiSheetUIView.warmCache()
@@ -395,7 +395,9 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
             self.backdropView.alpha = Layout.backdropAlpha
             self.applyDetentLayout(self.currentDetent)
         } completion: { [weak self] finished in
-            guard let self, finished, !self.isAnimatingDismissal else { return }
+            // A keyboard animation can interrupt entry while the sheet stays visible.
+            guard let self, !self.isAnimatingDismissal,
+                  finished || self.viewIfLoaded?.window?.isHidden == false else { return }
             self.onAppear?()
         }
     }
