@@ -177,13 +177,8 @@ class EmojiSheetModule : Module() {
         val excludeEmojis = ((options["excludeEmojis"] as? List<*>)?.filterIsInstance<String>() ?: emptyList()).toSet()
 
         val bottomSheet = BottomSheetDialog(activity).apply {
-            if (gestureEnabled) {
-                setCancelable(true)
-                setCanceledOnTouchOutside(true)
-            } else {
-                setCancelable(false)
-                setCanceledOnTouchOutside(false)
-            }
+            setCancelable(true)
+            setCanceledOnTouchOutside(gestureEnabled)
         }
 
         val presentation = Presentation(bottomSheet, lifecycle, promise)
@@ -365,17 +360,24 @@ class EmojiSheetModule : Module() {
             val peek = (parentHeight * halfExpandedRatio).toInt()
             if (behavior.peekHeight != peek) behavior.peekHeight = peek
 
-            // Material moves a full-height child below its parent's bottom edge.
-            // Keep the weighted grid and floating bar within the visible part,
-            // accounting for padding that Material may already have applied.
             val visibleBottom = parentHeight - maxOf(keyboardHeight, bars.bottom)
-            val clipped = (sheet.top + container.bottom - visibleBottom).coerceIn(0, container.height)
+            val moving = behavior.state == BottomSheetBehavior.STATE_DRAGGING ||
+                behavior.state == BottomSheetBehavior.STATE_SETTLING
+            val inset = SheetBottomInset.resolve(
+                sheetTop = sheet.top,
+                expandedTop = offset,
+                contentBottom = container.bottom,
+                visibleBottom = visibleBottom,
+                contentHeight = container.height,
+                moving = moving
+            )
             container.setPadding(
                 (bars.left - sheet.paddingLeft).coerceAtLeast(0),
                 (bars.top - sheet.top - container.top).coerceAtLeast(0),
                 (bars.right - sheet.paddingRight).coerceAtLeast(0),
-                clipped
+                inset.padding
             )
+            pickerView.setSheetBottomLift(inset.lift)
         }
 
         // Material applies its position after laying out the child. Also update
@@ -511,7 +513,7 @@ class EmojiSheetModule : Module() {
         if (currentPresentation?.dialog !== bottomSheet || isAnimatingClose) return
         val sheetView = bottomSheetContentView ?: return
         if (pickerView.sheetGestureState != SheetGestureState.EXPANDED ||
-            (distance < sheetView.height * 0.42f && velocityY < 1400f)
+            !GridPullRelease.dismisses(distance, velocityY, sheetView.height.toFloat(), sheetView.resources.displayMetrics.density)
         ) {
             resetSheetDrag(bottomSheet)
             return

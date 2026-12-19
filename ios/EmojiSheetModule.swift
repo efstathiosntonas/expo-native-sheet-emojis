@@ -276,7 +276,6 @@ public class EmojiSheetModule: Module {
 private final class SheetViewController: UIViewController, UIGestureRecognizerDelegate, EmojiSheetGestureDelegate {
     private enum Layout {
         static let backdropAlpha: CGFloat = 1
-        static let minimumMediumVisibleHeight: CGFloat = 360
         static let sheetCornerRadius: CGFloat = 16
         static let sheetTopInset: CGFloat = 8
         static let grabberHeight: CGFloat = 5
@@ -528,7 +527,7 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
         case .release(let distance, let velocity):
             guard case .grid = drag else { return }
             drag = nil
-            if distance >= max(fullHeight * 0.5, 1) || velocity >= 1400 {
+            if EmojiGridPullRelease.dismisses(distance: distance, velocity: velocity, sheetHeight: fullHeight) {
                 requestDismiss()
             } else {
                 setDetent(currentDetent, animated: true)
@@ -741,30 +740,12 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
 
     private func translation(for detent: Detent) -> CGFloat {
         let availableHeight = max(0, fullHeight - keyboardOverlap)
-        let visibleHeight = visibleHeight(for: detent, availableHeight: availableHeight, fullHeight: fullHeight)
+        let visibleHeight = detent.visibleHeight(
+            mediumRatio: mediumDetentRatio,
+            largeRatio: largeDetentRatio,
+            fullHeight: fullHeight,
+            availableHeight: availableHeight
+        )
         return max(0, availableHeight - visibleHeight)
-    }
-
-    private func visibleHeight(for detent: Detent, availableHeight: CGFloat, fullHeight: CGFloat) -> CGFloat {
-        switch detent {
-        case .large:
-            let mediumVisibleHeight = max(
-                Layout.minimumMediumVisibleHeight,
-                fullHeight * mediumDetentRatio
-            )
-            return min(
-                availableHeight,
-                max(mediumVisibleHeight, fullHeight * largeDetentRatio)
-            )
-        case .medium:
-            let visibleHeight = min(
-                availableHeight,
-                max(
-                    Layout.minimumMediumVisibleHeight,
-                    fullHeight * mediumDetentRatio
-                )
-            )
-            return max(0, visibleHeight)
-        }
     }
 }
