@@ -74,7 +74,7 @@ class EmojiSkinTonePicker: UIView {
         }
 
         // Highlight saved selection
-        if let savedTone = UserDefaults.standard.string(forKey: "EmojiSkinTone_\(item.id)"),
+        if let savedTone = EmojiSkinTonePreferences.shared.tone(for: item.id),
            let savedIndex = EmojiItem.skinToneModifiers.firstIndex(of: savedTone)
         {
             highlightButton(at: savedIndex + 1, theme: theme)

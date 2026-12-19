@@ -1,7 +1,7 @@
 import UIKit
 
 protocol EmojiGridViewDelegate: AnyObject {
-    func gridView(_ gridView: EmojiGridView, didSelectEmoji emoji: String, item: EmojiItem)
+    func gridView(_ gridView: EmojiGridView, didSelectEmoji emoji: String, item: EmojiItem, toneChanged: Bool)
     func gridView(_ gridView: EmojiGridView, didScrollToSectionAt index: Int)
 }
 
@@ -43,6 +43,7 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
     private var headerTextAlignment: NSTextAlignment = .left
     private var collectionView: UICollectionView!
     private var skinTonePicker: EmojiSkinTonePicker?
+    private var toneRevision = 0
     private var isScrollingProgrammatically = false
     private var sheetDrag = EmojiGridDrag()
 
@@ -119,6 +120,13 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
 
     private func rebuildLayout() {
         collectionView.setCollectionViewLayout(createLayout(), animated: false)
+        collectionView.layoutIfNeeded()
+        syncActiveSection()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        syncActiveSection()
     }
 
     private func refreshVisibleCells() {
@@ -131,12 +139,70 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
 
     func updateSections(_ newSections: [EmojiSection], categoryNames: [String: String]) {
         dismissSkinTonePicker()
+        isScrollingProgrammatically = false
+        toneRevision = EmojiSkinTonePreferences.shared.revision
         self.sections = newSections
         self.categoryNames = categoryNames
         UIView.performWithoutAnimation {
             collectionView.collectionViewLayout.invalidateLayout()
             collectionView.reloadData()
             collectionView.layoutIfNeeded()
+        }
+    }
+
+    // Only the leading section changes. The rest of the catalog keeps its cells and scroll position.
+    func updateRecents(_ items: [EmojiItem]) -> [String]? {
+        let hadRecents = sections.first?.title == "frequently_used"
+        let hasRecents = !items.isEmpty
+        let previous = hadRecents ? sections[0].data : []
+        guard !previous.elementsEqual(items, by: { $0.id == $1.id }) else { return nil }
+        dismissSkinTonePicker()
+
+        collectionView.layoutIfNeeded()
+        let oldOffset = collectionView.contentOffset.y
+        let oldHeight = collectionView.contentSize.height
+        let minOffset = -collectionView.adjustedContentInset.top
+        let viewingRecents = hadRecents && collectionView.indexPathsForVisibleItems.min()?.section == 0
+        isScrollingProgrammatically = false
+        let first = IndexSet(integer: 0)
+        UIView.performWithoutAnimation {
+            collectionView.performBatchUpdates { [self] in
+                if hadRecents && hasRecents {
+                    sections[0].data = items
+                    collectionView.reloadSections(first)
+                } else if hasRecents {
+                    sections.insert(EmojiSection(title: "frequently_used", data: items), at: 0)
+                    collectionView.insertSections(first)
+                } else {
+                    sections.removeFirst()
+                    collectionView.deleteSections(first)
+                }
+            }
+            collectionView.layoutIfNeeded()
+            let maxOffset = collectionView.contentSize.height - collectionView.bounds.height
+                + collectionView.adjustedContentInset.bottom
+            collectionView.contentOffset.y = EmojiRecents.adjustedOffset(
+                oldOffset, heightChange: collectionView.contentSize.height - oldHeight,
+                viewingRecents: viewingRecents, minimum: minOffset, maximum: maxOffset
+            )
+        }
+        return hadRecents == hasRecents ? nil : sections.map { $0.title }
+    }
+
+    func refreshSkinTones(for id: String? = nil) {
+        let revision = EmojiSkinTonePreferences.shared.revision
+        guard revision != toneRevision else { return }
+        let changedID = revision == toneRevision + 1 ? id : nil
+        toneRevision = revision
+        dismissSkinTonePicker()
+        var affected: [IndexPath] = []
+        for (section, group) in sections.enumerated() {
+            for (index, item) in group.data.enumerated() where item.toneEnabled && (changedID == nil || item.id == changedID) {
+                affected.append(IndexPath(item: index, section: section))
+            }
+        }
+        if !affected.isEmpty {
+            UIView.performWithoutAnimation { collectionView.reconfigureItems(at: affected) }
         }
     }
 
@@ -200,7 +266,7 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
     // MARK: - Skin Tone Helpers
 
     private func displayEmoji(for item: EmojiItem) -> String {
-        guard item.toneEnabled, let modifier = UserDefaults.standard.string(forKey: "EmojiSkinTone_\(item.id)") else {
+        guard item.toneEnabled, let modifier = EmojiSkinTonePreferences.shared.tone(for: item.id) else {
             return item.emoji
         }
         return item.applyingSkinTone(modifier)
@@ -233,8 +299,9 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
 
         // Add long press for tone-enabled emojis
         if enableSkinTones && item.toneEnabled {
-            cell.enableLongPress { [weak self] in
-                self?.showSkinTonePicker(for: item, at: indexPath)
+            cell.enableLongPress { [weak self, weak cell] in
+                guard let self, let cell, let path = self.collectionView.indexPath(for: cell) else { return }
+                self.showSkinTonePicker(for: item, at: path)
             }
         } else {
             cell.disableLongPress()
@@ -273,6 +340,7 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
     }
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        dismissSkinTonePicker()
         if enableHaptics {
             selectionFeedback.selectionChanged()
         }
@@ -280,7 +348,7 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
             cell.animateSelection()
         }
         let item = sections[indexPath.section].data[indexPath.item]
-        delegate?.gridView(self, didSelectEmoji: displayEmoji(for: item), item: item)
+        delegate?.gridView(self, didSelectEmoji: displayEmoji(for: item), item: item, toneChanged: false)
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
@@ -289,7 +357,11 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
         if scrollView.isDragging, let sheetGestureDelegate {
             handleSheetDrag(scrollView, delegate: sheetGestureDelegate)
         }
-        guard !isScrollingProgrammatically else { return }
+        syncActiveSection()
+    }
+
+    func syncActiveSection() {
+        guard !isScrollingProgrammatically, !sections.isEmpty, !collectionView.bounds.isEmpty else { return }
 
         // Use a point just below the top of the visible area to determine the current section
         let probeY = collectionView.contentOffset.y + 80
@@ -338,6 +410,7 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
 
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
         isScrollingProgrammatically = false
+        syncActiveSection()
     }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
@@ -371,14 +444,9 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
                   self.sections.indices.contains(indexPath.section),
                   self.sections[indexPath.section].data.indices.contains(indexPath.item),
                   self.sections[indexPath.section].data[indexPath.item].id == item.id else { return }
-            if let modifier = modifier {
-                UserDefaults.standard.set(modifier, forKey: "EmojiSkinTone_\(item.id)")
-            } else {
-                UserDefaults.standard.removeObject(forKey: "EmojiSkinTone_\(item.id)")
-            }
-            self.collectionView.reloadItems(at: [indexPath])
-            self.delegate?.gridView(self, didSelectEmoji: emoji, item: item)
+            let changed = EmojiSkinTonePreferences.shared.save(modifier, for: item.id)
             self.dismissSkinTonePicker()
+            self.delegate?.gridView(self, didSelectEmoji: emoji, item: item, toneChanged: changed)
         }
 
         targetView.addSubview(picker)

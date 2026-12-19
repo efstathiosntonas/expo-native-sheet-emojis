@@ -6,15 +6,19 @@ protocol EmojiSheetUIViewDelegate: AnyObject {
     func emojiSheetView(_ view: EmojiSheetUIView, didSelectEmoji data: [String: Any])
 }
 
-private enum FrequentlyUsedKeys {
-    static let count = "count"
-    static let dayStamp = "dayStamp"
-    static let timestamp = "timestamp"
-}
-
 private struct EmojiDataSnapshot: Sendable {
     let sections: [EmojiSection]
     let keywords: [String: [String]]
+    let itemsByID: [String: EmojiItem]
+
+    init(sections: [EmojiSection], keywords: [String: [String]]) {
+        self.sections = sections
+        self.keywords = keywords
+        self.itemsByID = Dictionary(
+            sections.lazy.flatMap { $0.data }.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+    }
 }
 
 // MARK: - EmojiSheetUIView
@@ -112,7 +116,7 @@ class EmojiSheetUIView: UIView,
 
     private var currentTheme: EmojiSheetTheme = .light
     private var allSections: [EmojiSection] = []
-    private var frequentlyUsedSection: EmojiSection?
+    private var itemsByID: [String: EmojiItem] = [:]
     // Values are normalized once at load time so search scoring only compares strings.
     private var localizedKeywords: [String: [String]] = [:]
     private var currentSearchText: String?
@@ -133,11 +137,13 @@ class EmojiSheetUIView: UIView,
     private var bottomBarBlurView: UIVisualEffectView?
     private var placementConstraints: [NSLayoutConstraint] = []
 
-    private static let frequentlyUsedKey = "EmojiSheet_FrequentlyUsed"
+    private static let mountedPickers = NSHashTable<EmojiSheetUIView>.weakObjects()
+    private let isModal: Bool
 
     // MARK: - Init
 
     init(frame: CGRect = .zero, isModal: Bool = false) {
+        self.isModal = isModal
         super.init(frame: frame)
         setupViews()
         if !isModal { registerKeyboardNotifications() }
@@ -151,6 +157,19 @@ class EmojiSheetUIView: UIView,
         loadTask?.cancel()
         searchTask?.cancel()
         NotificationCenter.default.removeObserver(self)
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil {
+            Self.mountedPickers.remove(self)
+        } else {
+            Self.mountedPickers.add(self)
+            if !allSections.isEmpty {
+                refreshRecents()
+                gridView.refreshSkinTones()
+            }
+        }
     }
 
     // MARK: - Setup
@@ -448,6 +467,7 @@ class EmojiSheetUIView: UIView,
             let snapshot = await Self.loadCatalog()
             guard let self, !Task.isCancelled else { return }
             self.allSections = snapshot.sections
+            self.itemsByID = snapshot.itemsByID
             self.localizedKeywords = snapshot.keywords
             self.rebuildSections(searchText: self.currentSearchText)
         }
@@ -519,6 +539,7 @@ class EmojiSheetUIView: UIView,
     }
 
     private func rebuildSections(searchText: String?) {
+        let wasSearching = currentSearchText != nil
         currentSearchText = searchText
         searchTask?.cancel()
 
@@ -528,7 +549,7 @@ class EmojiSheetUIView: UIView,
             gridView.isHidden = false
             var sections: [EmojiSection] = []
             if showRecents {
-                let freq = loadFrequentlyUsed().filter { !excludeEmojis.contains($0.id) }
+                let freq = recentItems()
                 if !freq.isEmpty {
                     sections.append(EmojiSection(title: "frequently_used", data: freq))
                 }
@@ -537,10 +558,8 @@ class EmojiSheetUIView: UIView,
             let names = mergedCategoryNames
             categoryStrip.updateCategories(sections.map { $0.title }, names: names)
             gridView.updateSections(sections, categoryNames: names)
-            // Scroll back to top after clearing search
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-                self?.gridView.scrollToTop()
-            }
+            if wasSearching { gridView.scrollToTop() }
+            gridView.syncActiveSection()
             return
         }
 
@@ -647,44 +666,42 @@ class EmojiSheetUIView: UIView,
         return 0
     }
 
-    // MARK: - Frequently Used
+    // MARK: - Preferences
 
-    private func loadFrequentlyUsed() -> [EmojiItem] {
-        guard let dict = UserDefaults.standard.dictionary(forKey: Self.frequentlyUsedKey) as? [String: [String: Any]] else {
-            return []
-        }
+    static func clearRecents() {
+        UserDefaults.standard.removeObject(forKey: EmojiRecents.key)
+        for picker in mountedPickers.allObjects { picker.refreshRecents([]) }
+    }
 
-        let allEmojis = allSections.flatMap { $0.data }
-        let emojiLookup = Dictionary(allEmojis.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-
-        let sorted = dict.sorted { a, b in
-            let dayA = a.value[FrequentlyUsedKeys.dayStamp] as? Double ?? 0
-            let dayB = b.value[FrequentlyUsedKeys.dayStamp] as? Double ?? 0
-            if dayA != dayB { return dayA > dayB }
-
-            let timeA = a.value[FrequentlyUsedKeys.timestamp] as? Double ?? 0
-            let timeB = b.value[FrequentlyUsedKeys.timestamp] as? Double ?? 0
-            if timeA != timeB { return timeA > timeB }
-            return a.key < b.key
-        }
-
-        return sorted.prefix(recentLimit).compactMap { id, _ in
-            emojiLookup[id]
+    static func clearSkinTonePreferences(completion: @escaping () -> Void) {
+        let tones = EmojiSkinTonePreferences.shared
+        let generation = tones.beginClear()
+        DispatchQueue.global(qos: .userInitiated).async {
+            let keys = EmojiSkinTonePreferences.keys(in: .standard)
+            DispatchQueue.main.async {
+                if tones.finishClear(generation, keys: keys) {
+                    for picker in mountedPickers.allObjects { picker.gridView.refreshSkinTones() }
+                }
+                completion()
+            }
         }
     }
 
-    private func recordEmojiUsage(_ item: EmojiItem) {
-        var dict = (UserDefaults.standard.dictionary(forKey: Self.frequentlyUsedKey) as? [String: [String: Any]]) ?? [:]
-        let existing = dict[item.id]
-        let count = (existing?[FrequentlyUsedKeys.count] as? Int ?? 0) + 1
-        let now = Date()
-        let dayStamp = Calendar.current.startOfDay(for: now).timeIntervalSince1970
-        dict[item.id] = [
-            FrequentlyUsedKeys.count: count,
-            FrequentlyUsedKeys.dayStamp: dayStamp,
-            FrequentlyUsedKeys.timestamp: now.timeIntervalSince1970,
-        ]
-        UserDefaults.standard.set(dict, forKey: Self.frequentlyUsedKey)
+    private func recentItems(_ orderedIDs: [String]? = nil) -> [EmojiItem] {
+        let ids = orderedIDs ?? EmojiRecents(records: UserDefaults.standard.dictionary(forKey: EmojiRecents.key)).orderedIDs()
+        return EmojiRecents.items(from: ids, in: itemsByID, excluding: excludeEmojis, limit: recentLimit)
+    }
+
+    private var canShowRecents: Bool {
+        showRecents && currentSearchText == nil && !allSections.isEmpty
+    }
+
+    private func refreshRecents(_ orderedIDs: [String]? = nil) {
+        guard canShowRecents else { return }
+        if let keys = gridView.updateRecents(recentItems(orderedIDs)) {
+            categoryStrip.updateCategories(keys)
+        }
+        gridView.syncActiveSection()
     }
 
     nonisolated private static func normalizeSearchText(_ text: String) -> String {
@@ -765,9 +782,10 @@ class EmojiSheetUIView: UIView,
 
     // MARK: - EmojiGridViewDelegate
 
-    func gridView(_ gridView: EmojiGridView, didSelectEmoji emoji: String, item: EmojiItem) {
-        recordEmojiUsage(item)
-        rebuildSections(searchText: currentSearchText)
+    func gridView(_ gridView: EmojiGridView, didSelectEmoji emoji: String, item: EmojiItem, toneChanged: Bool) {
+        var recents = EmojiRecents(records: UserDefaults.standard.dictionary(forKey: EmojiRecents.key))
+        recents.record(item.id)
+        UserDefaults.standard.set(recents.records, forKey: EmojiRecents.key)
         let data: [String: Any] = [
             "emoji": emoji,
             "name": item.name,
@@ -775,6 +793,12 @@ class EmojiSheetUIView: UIView,
         ]
         delegate?.emojiSheetView(self, didSelectEmoji: data)
         onEmojiSelected?(data)
+        lazy var orderedIDs = recents.orderedIDs()
+        for picker in Self.mountedPickers.allObjects {
+            if picker === self && isModal { continue }
+            if picker.canShowRecents { picker.refreshRecents(orderedIDs) }
+            if toneChanged { picker.gridView.refreshSkinTones(for: item.id) }
+        }
     }
 
     func gridView(_ gridView: EmojiGridView, didScrollToSectionAt index: Int) {
