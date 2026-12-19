@@ -127,6 +127,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     }
 
     var onEmojiSelected: ((Map<String, Any>) -> Unit)? = null
+    var canSelectEmoji: (() -> Boolean)? = null
     var onSearchFocused: ((Boolean) -> Unit)? = null
     // Configurable properties
     var columns = PickerInputs.columns()
@@ -623,7 +624,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         loadJob?.cancel()
         val appContext = context.applicationContext
         loadJob = viewScope.launch {
-            val data = withContext(Dispatchers.Default) {
+            val data = cachedData ?: withContext(Dispatchers.Default) {
                 loadCachedData(appContext)
             }
             ensurePreferencesLoaded(appContext)
@@ -809,6 +810,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     }
 
     private fun selectEmoji(item: EmojiItem, displayEmoji: String, toneChanged: Boolean) {
+        if (canSelectEmoji?.invoke() == false) return
         context.getSharedPreferences(EmojiRecents.PREFS, Context.MODE_PRIVATE).edit()
             .putLong(EmojiRecents.timeKey(item.id), System.currentTimeMillis())
             .apply()

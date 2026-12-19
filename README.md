@@ -281,6 +281,8 @@ The result is a discriminated union:
 - `{ emoji: string; name: string; id: string }` when an emoji is selected
 - `{ cancelled: true }` when the sheet is dismissed without selection
 
+Only one sheet is shown at a time. Calling `present()` while a sheet is open resolves the new call with `{ cancelled: true }`. Calling it while the previous sheet is closing (for example right after `dismiss()` without awaiting it) resolves the previous call and shows the new sheet. A JS reload removes an open sheet. Closing the iPad window that shows the sheet removes it and resolves the call with `{ cancelled: true }`.
+
 ### EmojiSheetModule.dismiss()
 
 Programmatically dismisses the emoji picker sheet.

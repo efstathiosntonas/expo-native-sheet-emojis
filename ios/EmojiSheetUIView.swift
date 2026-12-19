@@ -36,6 +36,7 @@ class EmojiSheetUIView: UIView,
 
     static let defaultNoResultsText = "No emojis found"
     var onEmojiSelected: (([String: Any]) -> Void)?
+    var canSelectEmoji: (() -> Bool)?
     var searchPlaceholder: String? {
         didSet { if let v = searchPlaceholder { searchBar.setPlaceholder(v) } }
     }
@@ -341,11 +342,11 @@ class EmojiSheetUIView: UIView,
 
     @objc private func keyboardWillChangeFrame(_ notification: Notification) {
         guard
-            window != nil,
+            let screen = window?.windowScene?.screen,
             let keyboardFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
         else { return }
 
-        let keyboardFrameInView = convert(keyboardFrame, from: nil)
+        let keyboardFrameInView = convert(keyboardFrame, from: screen.coordinateSpace)
         let overlap = bounds.intersection(keyboardFrameInView).height
         keyboardGridBottomInset = overlap > 0
             ? max(0, overlap - safeAreaInsets.bottom) + LayoutConstants.keyboardBottomSpacing
@@ -803,6 +804,7 @@ class EmojiSheetUIView: UIView,
     // MARK: - EmojiGridViewDelegate
 
     func gridView(_ gridView: EmojiGridView, didSelectEmoji emoji: String, item: EmojiItem, toneChanged: Bool) {
+        guard canSelectEmoji?() ?? true else { return }
         var recents = EmojiRecents(records: UserDefaults.standard.dictionary(forKey: EmojiRecents.key))
         recents.record(item.id)
         UserDefaults.standard.set(recents.records, forKey: EmojiRecents.key)
