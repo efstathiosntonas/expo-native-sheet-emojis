@@ -42,8 +42,11 @@ export type EmojiSheetPresentOptions = {
   layoutDirection?: 'ltr' | 'rtl' | 'auto';
   snapPoints?: [number, number];
   categoryBarPosition?: 'top' | 'bottom';
+  /** Integer from 1 to 100. Defaults to 7. */
   columns?: number;
+  /** Positive, finite emoji font size. Defaults to 32. */
   emojiSize?: number;
+  /** Maximum recent emojis shown. Defaults to 30. Negative integers count as zero. */
   recentLimit?: number;
   showSearch?: boolean;
   showRecents?: boolean;
@@ -60,7 +63,9 @@ export type EmojiSheetResult =
   | { emoji: string; name: string; id: string; cancelled?: never }
   | { cancelled: true; emoji?: never; name?: never; id?: never };
 
-export type EmojiSelectionListener = (event: { nativeEvent: { emoji: string; name: string; id: string } }) => void;
+export type EmojiSelectionListener = (event: {
+  nativeEvent: { emoji: string; name: string; id: string };
+}) => void;
 
 export type EmojiSheetViewProps = ViewProps & {
   onEmojiSelected: (emoji: string, name: string, id: string) => void;
@@ -70,8 +75,11 @@ export type EmojiSheetViewProps = ViewProps & {
   translations?: EmojiSheetTranslations;
   layoutDirection?: 'ltr' | 'rtl' | 'auto';
   categoryBarPosition?: 'top' | 'bottom';
+  /** Integer from 1 to 100. Defaults to 7. */
   columns?: number;
+  /** Positive, finite emoji font size. Defaults to 32. */
   emojiSize?: number;
+  /** Maximum recent emojis shown. Defaults to 30. Negative integers count as zero. */
   recentLimit?: number;
   showSearch?: boolean;
   showRecents?: boolean;
@@ -88,8 +96,11 @@ export type EmojiSheetNativeViewProps = ViewProps & {
   theme?: string;
   layoutDirection?: 'ltr' | 'rtl' | 'auto';
   categoryBarPosition?: string;
+  /** Integer from 1 to 100. Defaults to 7. */
   columns?: number;
+  /** Positive, finite emoji font size. Defaults to 32. */
   emojiSize?: number;
+  /** Maximum recent emojis shown. Defaults to 30. Negative integers count as zero. */
   recentLimit?: number;
   showSearch?: boolean;
   showRecents?: boolean;

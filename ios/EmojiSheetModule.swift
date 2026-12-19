@@ -54,13 +54,13 @@ public class EmojiSheetModule: Module {
                 view.updateLayoutDirection(direction ?? "auto")
             }
             Prop("columns") { (view, columns: Int?) in
-                view.updateColumns(columns ?? 7)
+                view.updateColumns(columns ?? PickerInputs.columns())
             }
             Prop("emojiSize") { (view, size: Double?) in
-                view.updateEmojiSize(CGFloat(size ?? 32))
+                view.updateEmojiSize(size ?? PickerInputs.emojiSize())
             }
             Prop("recentLimit") { (view, limit: Int?) in
-                view.updateRecentLimit(limit ?? 30)
+                view.updateRecentLimit(limit ?? PickerInputs.recentLimit())
             }
             Prop("showSearch") { (view, show: Bool?) in
                 view.updateShowSearch(show ?? true)
@@ -126,14 +126,14 @@ public class EmojiSheetModule: Module {
 
         // Parse new options
         let snapPoints = (options["snapPoints"] as? [Double]) ?? [0.5, 1.0]
-        let columns = (options["columns"] as? Int) ?? 7
-        let emojiSize = options["emojiSize"] as? Double ?? 32
+        let columns = (options["columns"] as? Int) ?? PickerInputs.columns()
+        let emojiSize: CGFloat = options["emojiSize"] as? Double ?? PickerInputs.emojiSize()
         let showSearch = (options["showSearch"] as? Bool) ?? true
         let showRecents = (options["showRecents"] as? Bool) ?? true
         let enableSkinTones = (options["enableSkinTones"] as? Bool) ?? true
         let enableHaptics = (options["enableHaptics"] as? Bool) ?? true
         let enableAnimations = (options["enableAnimations"] as? Bool) ?? false
-        let recentLimit = (options["recentLimit"] as? Int) ?? 30
+        let recentLimit = (options["recentLimit"] as? Int) ?? PickerInputs.recentLimit()
         let gestureEnabled = (options["gestureEnabled"] as? Bool) ?? true
         let backdropOpacity = options["backdropOpacity"] as? Double ?? (isDark ? 0.4 : 0.22)
         let categoryBarPosition = (options["categoryBarPosition"] as? String) ?? "top"
@@ -194,7 +194,7 @@ public class EmojiSheetModule: Module {
         if let sp = options["searchPlaceholder"] as? String { pickerView.searchPlaceholder = sp }
         if let nr = options["noResultsText"] as? String { pickerView.noResultsText = nr }
         pickerView.columns = columns
-        pickerView.emojiSize = CGFloat(emojiSize)
+        pickerView.emojiSize = emojiSize
         pickerView.showSearch = showSearch
         pickerView.showRecents = showRecents
         pickerView.enableSkinTones = enableSkinTones

@@ -102,8 +102,10 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     var onPullDownAtTopRelease: ((Float, Float) -> Unit)? = null
 
     // Configurable properties
-    var columns: Int = 7
-    var emojiSize: Float = 32f
+    var columns = PickerInputs.columns()
+        set(value) { field = PickerInputs.columns(value) }
+    var emojiSize = PickerInputs.emojiSize()
+        set(value) { field = PickerInputs.emojiSize(value) }
     var showSearch: Boolean = true
         set(value) {
             field = value
@@ -116,7 +118,8 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     var enableSkinTones: Boolean = true
     var enableHaptics: Boolean = true
     var enableAnimations: Boolean = false
-    var recentLimit: Int = 30
+    var recentLimit = PickerInputs.recentLimit()
+        set(value) { field = PickerInputs.recentLimit(value) }
     var categoryBarPosition: String = "top"
     var layoutDirectionProp: String = "auto"
         set(value) {
