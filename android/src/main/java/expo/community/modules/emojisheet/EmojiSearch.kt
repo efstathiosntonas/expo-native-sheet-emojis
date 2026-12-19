@@ -11,18 +11,31 @@ internal object EmojiSearch {
         if (name == query) return 100
         if (name.startsWith(query)) return 90
 
+        var best = keywordScore(keywords, query)
+        if (best < 50 && name.contains(query)) best = 50
+        if (best < 80) best = maxOf(best, keywordScore(localizedKeywords(), query))
+        return best
+    }
+
+    private fun keywordScore(keywords: List<String>, query: String): Int {
         var best = 0
         for (keyword in keywords) {
             if (keyword == query) return 80
-            if (keyword.startsWith(query)) {
+            if (best < 70 && startsWord(keyword, query)) {
                 best = 70
             } else if (best < 30 && keyword.contains(query)) {
                 best = 30
             }
         }
-        if (best < 50 && name.contains(query)) best = 50
-        if (best > 0) return best
+        return best
+    }
 
-        return if (localizedKeywords().any { it.contains(query) }) 10 else 0
+    private fun startsWord(text: String, query: String): Boolean {
+        var index = text.indexOf(query)
+        while (index >= 0) {
+            if (index == 0 || !text[index - 1].isLetterOrDigit()) return true
+            index = text.indexOf(query, index + 1)
+        }
+        return false
     }
 }

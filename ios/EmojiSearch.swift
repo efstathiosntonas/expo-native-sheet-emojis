@@ -25,18 +25,33 @@ enum EmojiSearch {
         if name == query { return 100 }
         if name.hasPrefix(query) { return 90 }
 
+        var best = keywordScore(keywords, query: query)
+        if best < 50, name.contains(query) { best = 50 }
+        if best < 80 { best = max(best, keywordScore(localizedKeywords(), query: query)) }
+        return best
+    }
+
+    private static func keywordScore(_ keywords: [String], query: String) -> Int {
         var best = 0
         for keyword in keywords {
             if keyword == query { return 80 }
-            if keyword.hasPrefix(query) {
+            if best < 70, startsWord(keyword, query: query) {
                 best = 70
             } else if best < 30, keyword.contains(query) {
                 best = 30
             }
         }
-        if best < 50, name.contains(query) { best = 50 }
-        if best > 0 { return best }
+        return best
+    }
 
-        return localizedKeywords().contains { $0.contains(query) } ? 10 : 0
+    private static func startsWord(_ text: String, query: String) -> Bool {
+        var searchStart = text.startIndex
+        while searchStart < text.endIndex, let found = text.range(of: query, range: searchStart..<text.endIndex) {
+            if found.lowerBound == text.startIndex { return true }
+            let previous = text[text.index(before: found.lowerBound)]
+            if !previous.isLetter && !previous.isNumber { return true }
+            searchStart = text.index(after: found.lowerBound)
+        }
+        return false
     }
 }
