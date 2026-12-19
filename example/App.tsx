@@ -24,6 +24,7 @@ function EmojiSheetExample() {
   const [layoutDirection, setLayoutDirection] = useState<'auto' | 'ltr' | 'rtl'>('auto');
   const [selectedEmoji, setSelectedEmoji] = useState<string | null>(null);
   const [showEmbedded, setShowEmbedded] = useState(false);
+  const [embeddedRecentLimit, setEmbeddedRecentLimit] = useState<number | undefined>(undefined);
 
   const effectiveDark = themeMode === 'system' ? systemScheme === 'dark' : themeMode === 'dark';
   const theme = themeMode === 'system' ? 'system' : effectiveDark ? darkTheme : lightTheme;
@@ -58,6 +59,30 @@ function EmojiSheetExample() {
     if (!result.cancelled) {
       setSelectedEmoji(result.emoji);
     }
+  };
+
+  const handlePresentUntypedCategoryNames = async () => {
+    const untypedCategoryNames = { flags: 1, objects: 'Things' } as unknown as Record<
+      string,
+      string
+    >;
+    const result = await EmojiSheetModule.present({
+      theme,
+      layoutDirection,
+      translations: { categoryNames: untypedCategoryNames },
+    });
+
+    if (!result.cancelled) {
+      setSelectedEmoji(result.emoji);
+    }
+  };
+
+  const cycleEmbeddedRecentLimit = () => {
+    setEmbeddedRecentLimit((prev) => {
+      if (prev === undefined) return -1;
+      if (prev === -1) return -2;
+      return undefined;
+    });
   };
 
   const handlePresentBottomBar = async () => {
@@ -104,6 +129,13 @@ function EmojiSheetExample() {
           onPress={() => presentTopBar('rtl')}
         >
           <Text style={styles.buttonText}>Present In RTL Layout</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.button, { backgroundColor: '#5C6BC0' }]}
+          onPress={handlePresentUntypedCategoryNames}
+        >
+          <Text style={styles.buttonText}>Present (Untyped Category Names)</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -177,12 +209,23 @@ function EmojiSheetExample() {
           </Text>
         </TouchableOpacity>
 
+        <TouchableOpacity
+          style={[styles.button, { backgroundColor: effectiveDark ? '#333' : '#DDD' }]}
+          onPress={cycleEmbeddedRecentLimit}
+        >
+          <Text style={[styles.buttonText, { color: textColor }]}>
+            Embedded Recent Limit: {embeddedRecentLimit ?? 'Default'}
+          </Text>
+        </TouchableOpacity>
+
         {showEmbedded && (
           <View style={styles.embeddedContainer}>
             <EmojiSheetView
               style={styles.embeddedView}
               theme={themeMode === 'system' ? 'system' : effectiveDark ? 'dark' : 'light'}
               layoutDirection={layoutDirection}
+              recentLimit={embeddedRecentLimit}
+              excludeEmojis={['keycap']}
               onEmojiSelected={(emoji) => setSelectedEmoji(emoji)}
             />
           </View>
