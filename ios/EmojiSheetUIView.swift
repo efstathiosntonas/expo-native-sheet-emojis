@@ -109,15 +109,15 @@ class EmojiSheetUIView: UIView,
 
     // MARK: - Configurable Properties
 
-    var columns: Int = 7 {
+    var columns = PickerInputs.columns() {
         didSet {
-            if !(1...100).contains(columns) { columns = 7 }
+            columns = PickerInputs.columns(columns)
             gridView.columns = columns
         }
     }
-    var emojiSize: CGFloat = 32 {
+    var emojiSize = PickerInputs.emojiSize() {
         didSet {
-            if !emojiSize.isFinite || emojiSize <= 0 { emojiSize = 32 }
+            emojiSize = PickerInputs.emojiSize(emojiSize)
             gridView.emojiSize = emojiSize
         }
     }
@@ -136,9 +136,9 @@ class EmojiSheetUIView: UIView,
     var enableAnimations: Bool = false {
         didSet { gridView.enableAnimations = enableAnimations }
     }
-    var recentLimit: Int = 30 {
+    var recentLimit = PickerInputs.recentLimit() {
         didSet {
-            recentLimit = max(0, recentLimit)
+            recentLimit = PickerInputs.recentLimit(recentLimit)
             if recentLimit != oldValue { rebuildLoadedSections() }
         }
     }
