@@ -122,20 +122,6 @@ class EmojiSheetUIView: UIView,
 
     private static let frequentlyUsedKey = "EmojiSheet_FrequentlyUsed"
 
-    private static let categoryDisplayNames: [String: String] = [
-        "smileys_emotion": "Smileys & Emotion",
-        "people_body": "People & Body",
-        "animals_nature": "Animals & Nature",
-        "food_drink": "Food & Drink",
-        "travel_places": "Travel & Places",
-        "activities": "Activities",
-        "objects": "Objects",
-        "symbols": "Symbols",
-        "flags": "Flags",
-        "frequently_used": "Frequently Used",
-        "search_results": "Search Results",
-    ]
-
     // MARK: - Init
 
     init(frame: CGRect = .zero, isModal: Bool = false) {
@@ -527,7 +513,7 @@ class EmojiSheetUIView: UIView,
     }
 
     private var mergedCategoryNames: [String: String] {
-        var names = Self.categoryDisplayNames
+        var names = EmojiLabels.defaultCategoryNames
         if let custom = categoryNames {
             for (key, value) in custom {
                 names[key] = value

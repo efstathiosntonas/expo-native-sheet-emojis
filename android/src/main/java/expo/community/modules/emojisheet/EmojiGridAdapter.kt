@@ -122,7 +122,7 @@ class EmojiGridAdapter(
                 val h = holder as HeaderVH
                 h.textView.text = item.title
                 h.textView.setTextColor(theme.textSecondaryColor)
-                h.textView.contentDescription = item.title
+                h.textView.contentDescription = EmojiLabels.category(item.categoryKey, item.title)
             }
             is ListItem.Emoji -> {
                 val h = holder as EmojiVH

@@ -142,7 +142,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     private var isSearchActive = false
     private var bottomPillContainer: View? = null
     private var bottomBarWrapper: FrameLayout? = null
-    private var suppressCategorySync = false
+    private val categorySync = GridCategorySync(::syncVisibleCategory)
     private var currentSearchQuery = ""
     private var isModal = false
     private var isSheetExpanded = false
@@ -224,14 +224,10 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
 
         recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
-                if (suppressCategorySync || isSearchActive) return
-                val firstVisible = gridLayoutManager.findFirstVisibleItemPosition()
-                if (firstVisible != RecyclerView.NO_POSITION) {
-                    val catIndex = gridAdapter.getCategoryIndexForPosition(firstVisible)
-                    categoryStrip.setSelectedCategory(catIndex)
-                }
+                categorySync.onScrolled()
             }
         })
+        recyclerView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> categorySync.onLayout() }
 
         // Wrap grid + empty state in a FrameLayout so they share the same space
         val density = context.resources.displayMetrics.density
@@ -544,6 +540,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
 
     private fun setGridItems(items: List<EmojiGridAdapter.ListItem>, sectionPositions: List<Int>) {
         gridAdapter.setItems(items, sectionPositions)
+        categorySync.onRebuild()
         stickyHeaderDecoration.invalidateCache()
         recyclerView.invalidateItemDecorations()
     }
@@ -674,14 +671,19 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         }
     }
 
+    private fun syncVisibleCategory() {
+        if (isSearchActive) return
+        val firstVisible = gridLayoutManager.findFirstVisibleItemPosition()
+        if (firstVisible != RecyclerView.NO_POSITION) {
+            categoryStrip.setSelectedCategory(gridAdapter.getCategoryIndexForPosition(firstVisible))
+        }
+    }
+
     private fun scrollToCategory(index: Int) {
         val positions = gridAdapter.getSectionPositions()
         if (index in positions.indices) {
-            suppressCategorySync = true
+            categorySync.onTabScroll()
             gridLayoutManager.scrollToPositionWithOffset(positions[index], 0)
-            recyclerView.post {
-                suppressCategorySync = false
-            }
         }
     }
 

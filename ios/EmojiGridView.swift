@@ -134,6 +134,7 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
     }
 
     func updateSections(_ newSections: [EmojiSection], categoryNames: [String: String]) {
+        dismissSkinTonePicker()
         self.sections = newSections
         self.categoryNames = categoryNames
         UIView.performWithoutAnimation {
@@ -222,6 +223,11 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
 
     func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
         let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "EmojiCell", for: indexPath) as! EmojiCell
+        configure(cell, at: indexPath)
+        return cell
+    }
+
+    private func configure(_ cell: EmojiCell, at indexPath: IndexPath) {
         let item = sections[indexPath.section].data[indexPath.item]
 
         // Check for persisted skin tone
@@ -246,8 +252,6 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
         } else {
             cell.disableLongPress()
         }
-
-        return cell
     }
 
     func collectionView(
@@ -264,11 +268,22 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
         let displayName = categoryNames[title] ?? title.replacingOccurrences(of: "_", with: " ").capitalized
         header.configure(title: displayName, theme: currentTheme, textAlignment: headerTextAlignment)
         header.isAccessibilityElement = true
-        header.accessibilityLabel = displayName
+        header.accessibilityLabel = EmojiLabels.category(title, names: categoryNames)
         return header
     }
 
     // MARK: - UICollectionViewDelegate
+
+    func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
+        // Prefetched cells may have missed refreshVisibleCells while offscreen.
+        guard let cell = cell as? EmojiCell,
+              sections.indices.contains(indexPath.section),
+              sections[indexPath.section].data.indices.contains(indexPath.item) else { return }
+        let item = sections[indexPath.section].data[indexPath.item]
+        if cell.needsUpdate(fontSize: emojiSize, longPressEnabled: enableSkinTones && item.toneEnabled) {
+            configure(cell, at: indexPath)
+        }
+    }
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         if enableHaptics {
@@ -378,8 +393,11 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
             theme: currentTheme
         )
         picker.enableHaptics = enableHaptics
-        picker.onEmojiSelected = { [weak self] emoji, modifier in
-            guard let self = self else { return }
+        picker.onEmojiSelected = { [weak self, weak picker] emoji, modifier in
+            guard let self, let picker, self.skinTonePicker === picker, self.enableSkinTones,
+                  self.sections.indices.contains(indexPath.section),
+                  self.sections[indexPath.section].data.indices.contains(indexPath.item),
+                  self.sections[indexPath.section].data[indexPath.item].id == item.id else { return }
             if let modifier = modifier {
                 UserDefaults.standard.set(modifier, forKey: "EmojiSkinTone_\(item.id)")
             } else {
@@ -420,6 +438,8 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
     private func dismissSkinTonePicker() {
         guard let picker = skinTonePicker else { return }
         skinTonePicker = nil
+        picker.onEmojiSelected = nil
+        picker.isUserInteractionEnabled = false
         UIView.animate(withDuration: 0.15, animations: {
             picker.alpha = 0
             picker.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
@@ -455,6 +475,10 @@ private class EmojiCell: UICollectionViewCell {
     func configure(emoji: String, fontSize: CGFloat = 32) {
         emojiLabel.text = emoji
         emojiLabel.font = .systemFont(ofSize: fontSize)
+    }
+
+    func needsUpdate(fontSize: CGFloat, longPressEnabled: Bool) -> Bool {
+        emojiLabel.font.pointSize != fontSize || (longPressGesture != nil) != longPressEnabled
     }
 
     func animateSelection() {
