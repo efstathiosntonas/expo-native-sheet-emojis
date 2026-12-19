@@ -158,4 +158,8 @@ class EmojiSheetContentView: ExpoView {
     func updateExcludeEmojis(_ ids: [String]) {
         pickerView.excludeEmojis = Set(ids)
     }
+
+    func applyPendingChanges() {
+        pickerView.applyPendingChanges()
+    }
 }
