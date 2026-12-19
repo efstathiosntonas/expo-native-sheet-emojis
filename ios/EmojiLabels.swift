@@ -24,4 +24,31 @@ enum EmojiLabels {
     static func searchLabel(for placeholder: String) -> String? {
         placeholder.allSatisfy(\.isWhitespace) ? defaultSearchPlaceholder : nil
     }
+
+    static let skinToneKeys = [
+        "skinToneDefault",
+        "skinToneLight",
+        "skinToneMediumLight",
+        "skinToneMedium",
+        "skinToneMediumDark",
+        "skinToneDark",
+    ]
+
+    static let defaultAccessibilityStrings = [
+        "dismissSheet": "Dismiss emoji sheet",
+        "dismissSheetHint": "Double-tap to dismiss.",
+        "skinToneHint": "Hold to select skin tone",
+        "clearSearch": "Clear search",
+        "skinToneDefault": "Default skin tone",
+        "skinToneLight": "Light skin tone",
+        "skinToneMediumLight": "Medium-light skin tone",
+        "skinToneMedium": "Medium skin tone",
+        "skinToneMediumDark": "Medium-dark skin tone",
+        "skinToneDark": "Dark skin tone",
+    ]
+
+    static func accessibility(_ key: String, strings: [String: String]) -> String {
+        if let value = strings[key], !value.allSatisfy(\.isWhitespace) { return value }
+        return defaultAccessibilityStrings[key] ?? ""
+    }
 }

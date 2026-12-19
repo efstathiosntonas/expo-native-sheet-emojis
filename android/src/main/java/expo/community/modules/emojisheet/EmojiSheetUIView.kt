@@ -613,6 +613,12 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
             field = value
             emptyStateLabel.text = value ?: DEFAULT_NO_RESULTS_TEXT
         }
+    var accessibilityStrings: Map<String, *>? = null
+        set(value) {
+            field = value
+            searchBar.setClearLabel(EmojiLabels.accessibility("clearSearch", value))
+            gridAdapter.updateAccessibilityStrings(value ?: emptyMap<String, String>())
+        }
 
     fun loadDataAsync() {
         loadJob?.cancel()
@@ -821,7 +827,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     private fun showSkinTonePicker(anchorView: View, item: EmojiItem) {
         if (!enableSkinTones || !item.toneEnabled || item.id in excludeEmojis) return
         tonePopup?.dismiss()
-        val picker = EmojiSkinTonePicker(context, currentTheme, enableHaptics) { selectedEmoji ->
+        val picker = EmojiSkinTonePicker(context, currentTheme, enableHaptics, accessibilityStrings) { selectedEmoji ->
             selectEmoji(item, selectedEmoji, toneChanged = true)
         }
         val popup = picker.show(anchorView, item) ?: return

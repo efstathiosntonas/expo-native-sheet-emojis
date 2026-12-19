@@ -31,10 +31,24 @@ export type EmojiCategory =
   | 'flags'
   | 'search_results';
 
+export type EmojiSheetAccessibilityTranslations = {
+  dismissSheet?: string;
+  dismissSheetHint?: string;
+  skinToneHint?: string;
+  clearSearch?: string;
+  skinToneDefault?: string;
+  skinToneLight?: string;
+  skinToneMediumLight?: string;
+  skinToneMedium?: string;
+  skinToneMediumDark?: string;
+  skinToneDark?: string;
+};
+
 export type EmojiSheetTranslations = {
   searchPlaceholder?: string;
   noResultsText?: string;
   categoryNames?: Partial<Record<EmojiCategory, string>>;
+  accessibility?: EmojiSheetAccessibilityTranslations;
 };
 
 export type EmojiSheetPresentOptions = {
@@ -114,5 +128,6 @@ export type EmojiSheetNativeViewProps = ViewProps & {
   searchPlaceholder?: string;
   noResultsText?: string;
   categoryNames?: Partial<Record<EmojiCategory, string>>;
+  accessibilityStrings?: EmojiSheetAccessibilityTranslations;
   excludeEmojis?: string[];
 };

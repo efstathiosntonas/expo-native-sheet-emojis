@@ -150,6 +150,9 @@ public class EmojiSheetModule: Module {
             Prop("categoryNames") { (view, names: [String: String]?) in
                 view.updateCategoryNames(names ?? [:])
             }
+            Prop("accessibilityStrings") { (view, strings: [String: String]?) in
+                view.updateAccessibilityStrings(strings ?? [:])
+            }
             Prop("excludeEmojis") { (view, ids: [String]?) in
                 view.updateExcludeEmojis(ids ?? [])
             }
@@ -208,6 +211,7 @@ public class EmojiSheetModule: Module {
         let categoryBarPosition = (options["categoryBarPosition"] as? String) ?? "top"
         let layoutDirection = (options["layoutDirection"] as? String) ?? "auto"
         let categoryNames = options["categoryNames"] as? [String: String]
+        let accessibilityStrings = options["accessibilityStrings"] as? [String: String] ?? [:]
         let excludeEmojis = Set((options["excludeEmojis"] as? [String]) ?? [])
 
         // Create a dedicated window above the main app window
@@ -233,9 +237,11 @@ public class EmojiSheetModule: Module {
         pickerView.categoryBarPosition = categoryBarPosition
         pickerView.layoutDirection = layoutDirection
         pickerView.categoryNames = categoryNames
+        pickerView.accessibilityStrings = accessibilityStrings
         pickerView.excludeEmojis = excludeEmojis
 
         let sheetVC = SheetViewController(backdropOpacity: backdropOpacity)
+        sheetVC.accessibilityStrings = accessibilityStrings
         pickerView.onThemeChanged = { [weak sheetVC] theme in
             sheetVC?.applyTheme(theme)
         }
@@ -363,6 +369,9 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
     var mediumDetentRatio: CGFloat = 0.5
     var largeDetentRatio: CGFloat = 1.0
     var gestureEnabled: Bool = true
+    var accessibilityStrings: [String: String] = [:] {
+        didSet { applyAccessibilityStrings() }
+    }
 
     private let backdropView = UIView()
     private let sheetContainerView = UIView()
@@ -637,6 +646,11 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
         return true
     }
 
+    private func applyAccessibilityStrings() {
+        grabberHitAreaView.accessibilityLabel = EmojiLabels.accessibility("dismissSheet", strings: accessibilityStrings)
+        grabberHitAreaView.accessibilityHint = EmojiLabels.accessibility("dismissSheetHint", strings: accessibilityStrings)
+    }
+
     func applyTheme(_ theme: EmojiSheetTheme) {
         backdropView.backgroundColor = UIColor.black.withAlphaComponent(backdropOpacity ?? theme.defaultBackdropOpacity)
         sheetContainerView.backgroundColor = theme.backgroundColor
@@ -662,8 +676,7 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
         grabberHitAreaView.translatesAutoresizingMaskIntoConstraints = false
         grabberHitAreaView.backgroundColor = .clear
         grabberHitAreaView.isAccessibilityElement = true
-        grabberHitAreaView.accessibilityLabel = "Dismiss emoji sheet"
-        grabberHitAreaView.accessibilityHint = "Double-tap to dismiss."
+        applyAccessibilityStrings()
         grabberHitAreaView.accessibilityTraits = .button
         grabberHitAreaView.addTarget(self, action: #selector(handleGrabberTap), for: .touchUpInside)
 

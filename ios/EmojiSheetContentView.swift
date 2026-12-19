@@ -155,6 +155,10 @@ class EmojiSheetContentView: ExpoView {
         pickerView.categoryNames = names
     }
 
+    func updateAccessibilityStrings(_ strings: [String: String]) {
+        pickerView.accessibilityStrings = strings
+    }
+
     func updateExcludeEmojis(_ ids: [String]) {
         pickerView.excludeEmojis = Set(ids)
     }

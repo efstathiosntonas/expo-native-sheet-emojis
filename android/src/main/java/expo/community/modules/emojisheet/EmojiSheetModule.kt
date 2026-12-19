@@ -140,6 +140,9 @@ class EmojiSheetModule : Module() {
                 Prop("categoryNames") { view: EmojiSheetContentView, names: Map<String, String>? ->
                     view.updateCategoryNames(names)
                 }
+                Prop("accessibilityStrings") { view: EmojiSheetContentView, strings: Map<String, String>? ->
+                    view.updateAccessibilityStrings(strings)
+                }
                 Prop("excludeEmojis") { view: EmojiSheetContentView, ids: List<String>? ->
                     view.updateExcludeEmojis(ids ?: emptyList())
                 }
@@ -196,6 +199,8 @@ class EmojiSheetModule : Module() {
         val layoutDirection = options["layoutDirection"] as? String ?: "auto"
         val categoryNames = PickerInputs.categoryNames(options["categoryNames"])
         @Suppress("UNCHECKED_CAST")
+        val accessibilityStrings = options["accessibilityStrings"] as? Map<String, *>
+        @Suppress("UNCHECKED_CAST")
         val excludeEmojis = ((options["excludeEmojis"] as? List<*>)?.filterIsInstance<String>() ?: emptyList()).toSet()
 
         val bottomSheet = BottomSheetDialog(activity).apply {
@@ -220,6 +225,7 @@ class EmojiSheetModule : Module() {
         pickerView.categoryBarPosition = categoryBarPosition
         pickerView.layoutDirectionProp = layoutDirection
         pickerView.categoryNames = categoryNames
+        pickerView.accessibilityStrings = accessibilityStrings
         pickerView.excludeEmojis = excludeEmojis
         (options["searchPlaceholder"] as? String)?.let { pickerView.searchPlaceholder = it }
         (options["noResultsText"] as? String)?.let { pickerView.noResultsText = it }
@@ -251,7 +257,7 @@ class EmojiSheetModule : Module() {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 handleTargetHeight
             )
-            contentDescription = "Dismiss emoji sheet"
+            contentDescription = EmojiLabels.accessibility("dismissSheet", accessibilityStrings)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             isClickable = true
             isFocusable = true
@@ -260,7 +266,7 @@ class EmojiSheetModule : Module() {
                 override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
                     super.onInitializeAccessibilityNodeInfo(host, info)
                     info.className = Button::class.java.name
-                    info.hintText = "Double tap to dismiss."
+                    info.hintText = EmojiLabels.accessibility("dismissSheetHint", accessibilityStrings)
                 }
             })
             addView(handleBar)

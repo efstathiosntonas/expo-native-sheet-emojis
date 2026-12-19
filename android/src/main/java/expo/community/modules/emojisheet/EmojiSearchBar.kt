@@ -116,7 +116,7 @@ class EmojiSearchBar(
                 marginEnd = clearMarginEnd
             }
             layoutParams = clearLp
-            contentDescription = "Clear search"
+            contentDescription = EmojiLabels.accessibility("clearSearch", null)
             setOnClickListener { clearSearch() }
         }
         addView(clearButton)
@@ -166,6 +166,10 @@ class EmojiSearchBar(
                 editText.textCursorDrawable?.mutate()?.setTint(selectionColor)
             }
         }
+    }
+
+    fun setClearLabel(text: String) {
+        clearButton.contentDescription = text
     }
 
     fun setHint(text: String?) {

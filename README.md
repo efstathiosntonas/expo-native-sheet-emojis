@@ -356,6 +356,26 @@ All theme fields with their purpose:
 | searchPlaceholder | `string` | Placeholder text for the search input |
 | noResultsText | `string` | Text shown when search yields no results |
 | categoryNames | `Partial<Record<EmojiCategory, string>>` | Localized names for each category tab |
+| accessibility | `EmojiSheetAccessibilityTranslations` | Localized screen reader labels and hints (see below) |
+
+### EmojiSheetAccessibilityTranslations
+
+Screen reader strings for VoiceOver and TalkBack. A missing or blank field uses the English default.
+
+| Field | Default | Read for |
+|-|-|-|
+| dismissSheet | `'Dismiss emoji sheet'` | The sheet's drag handle (`present()` only) |
+| dismissSheetHint | `'Double-tap to dismiss.'` (iOS), `'Double tap to dismiss.'` (Android) | Hint of the drag handle (`present()` only) |
+| skinToneHint | `'Hold to select skin tone'` | Hint of emojis that support skin tones |
+| clearSearch | `'Clear search'` | The search bar's clear button |
+| skinToneDefault | `'Default skin tone'` | First option of the skin tone picker |
+| skinToneLight | `'Light skin tone'` | Skin tone picker option |
+| skinToneMediumLight | `'Medium-light skin tone'` | Skin tone picker option |
+| skinToneMedium | `'Medium skin tone'` | Skin tone picker option |
+| skinToneMediumDark | `'Medium-dark skin tone'` | Skin tone picker option |
+| skinToneDark | `'Dark skin tone'` | Skin tone picker option |
+
+Screen readers announce each emoji with the platform's own name for the emoji as displayed, in the user's system language, including the saved skin tone. Category headers in the grid are exposed as headings, and the category bar reports the selected category on both platforms. When the skin tone picker opens, VoiceOver focus moves to the current skin tone, and the two-finger scrub gesture closes the picker.
 
 ### EmojiSheetPresentOptions
 

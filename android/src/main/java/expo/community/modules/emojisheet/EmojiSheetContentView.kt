@@ -143,6 +143,10 @@ class EmojiSheetContentView(
         pickerView.noResultsText = text
     }
 
+    fun updateAccessibilityStrings(strings: Map<String, String>?) {
+        pickerView.accessibilityStrings = strings
+    }
+
     fun updateCategoryNames(names: Map<String, String>?) {
         if (pickerView.categoryNames == names) return
         pickerView.categoryNames = names
