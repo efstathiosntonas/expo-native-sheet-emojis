@@ -1,3 +1,9 @@
+// Hoisted installs can serve multiple apps at once. Keep both generated assets
+// and AGP's merged intermediates in the consuming build, even during clean.
+if (project != rootProject && layout.buildDirectory.get().asFile == file("build")) {
+    layout.buildDirectory.set(rootProject.layout.buildDirectory.dir(project.path.substring(1).replace(':', '/')))
+}
+
 apply plugin: 'com.android.library'
 
 group = 'expo.community.modules.emojisheet'
