@@ -263,7 +263,7 @@ English keywords are always included. No extra locales are bundled by default --
 ```json
 { "plugins": [["expo-native-sheet-emojis", { "searchLocales": ["es", "fr", "de", "ja"] }]] }
 ```
-Run `npx expo prebuild --clean` after configuring.
+Run `npx expo prebuild --clean` after configuring and after upgrading. Locale codes are case-sensitive file names (`"de"`, not `"DE"`).
 
 **Bare React Native:**
 - Android: No setup needed -- Gradle copies all translations automatically at build time.

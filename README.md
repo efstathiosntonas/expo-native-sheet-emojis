@@ -185,13 +185,13 @@ Configure the plugin in your `app.json` or `app.config.js`:
 }
 ```
 
-Then run `npx expo prebuild --clean`. The plugin copies only the selected locale files into your native bundles.
+Then run `npx expo prebuild --clean`, and again after upgrading this package. The plugin copies only the selected locale files into your native bundles and records the selection for iOS in `Info.plist` under `ExpoNativeSheetEmojisSearchLocales`. Locale codes are case-sensitive and must match a file in the package's `translations/` directory (for example `"de"`, not `"DE"`); unknown codes are skipped with a warning.
 
 ### Bare React Native
 
 **Android** requires no setup -- the module's Gradle build automatically copies all translation files at build time.
 
-**iOS** requires a `pre_install` hook in your `Podfile`. This copies locale files into the module's bundle during `pod install`:
+**iOS** requires a `pre_install` hook in your `Podfile`. This copies locale files into the module's `ios/translations` directory during `pod install`, and CocoaPods packages every `.json` file there into the module's `EmojiSheetTranslations` resource bundle:
 
 **All locales:**
 ```ruby
@@ -249,7 +249,7 @@ The keys are emoji characters (as Unicode strings) and the values are arrays of 
 
 1. Create a `.json` file following the format above (e.g., `th.json` for Thai)
 2. Place it in the native translations directory:
-   - **iOS:** Add to the module's `translations/` bundle directory in Xcode
+   - **iOS:** Copy it into `node_modules/expo-native-sheet-emojis/ios/translations/` from your `Podfile` `pre_install` hook (see [Bare React Native](#bare-react-native)) and run `pod install`
    - **Android:** Place in `android/app/src/main/assets/translations/`
 3. The native code automatically picks up all `.json` files in the translations directory -- no code changes needed
 

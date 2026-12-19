@@ -4,6 +4,7 @@ import {
   type ModConfig,
   IOSConfig,
   withGradleProperties,
+  withInfoPlist,
   withXcodeProject,
 } from 'expo/config-plugins';
 import * as fs from 'fs';
@@ -21,6 +22,7 @@ const legacyDir = `../node_modules/${packageName}/translations`;
 const installedDir =
   /^(?:\.\.\/)+node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?expo-native-sheet-emojis\/translations$/;
 const localeProperty = 'expoNativeSheetEmojis.searchLocales';
+const localeInfoKey = 'ExpoNativeSheetEmojisSearchLocales';
 const localeGroup = 'EmojiSheetTranslations';
 
 type XcodeProject = Parameters<typeof IOSConfig.Target.getNativeTargets>[0];
@@ -51,7 +53,7 @@ function resourcesPhase(project: XcodeProject, target: { buildPhases: Reference[
   }
 }
 
-function applicationResources(project: XcodeProject, projectName?: string) {
+function applicationResources(project: XcodeProject, projectName: string | undefined, required: boolean) {
   const apps = IOSConfig.Target.getNativeTargets(project).filter(([, target]) =>
     IOSConfig.Target.isTargetOfType(target, IOSConfig.Target.TargetType.APPLICATION)
   );
@@ -59,10 +61,11 @@ function applicationResources(project: XcodeProject, projectName?: string) {
     apps.find(([, target]) => IOSConfig.XcodeUtils.unquote(target.name) === projectName) ??
     (apps.length === 1 ? apps[0] : undefined);
   if (!app) {
+    if (!required) return;
     throw new Error('[expo-native-sheet-emojis] Could not identify the application target.');
   }
   const phase = resourcesPhase(project, app[1]);
-  if (!phase) {
+  if (!phase && required) {
     throw new Error('[expo-native-sheet-emojis] Application target has no resources phase.');
   }
   return phase;
@@ -156,18 +159,20 @@ function reconcileResources(
   }
   if (!requested.size && !managed.size) return;
 
-  const appPhase = applicationResources(project, projectName);
+  const appPhase = applicationResources(project, projectName, requested.size > 0);
   const objects = project.hash.project.objects;
   objects.PBXFileReference ??= {};
   const builds = (objects.PBXBuildFile ??= {});
   const staleBuilds = new Set<string>();
-  appPhase.files = appPhase.files.filter((file) => {
-    const build = referenceId(file);
-    const filepath = managed.get(builds[build]?.fileRef);
-    if (!filepath || requested.delete(filepath)) return true;
-    staleBuilds.add(build);
-    return false;
-  });
+  if (appPhase) {
+    appPhase.files = appPhase.files.filter((file) => {
+      const build = referenceId(file);
+      const filepath = managed.get(builds[build]?.fileRef);
+      if (!filepath || requested.delete(filepath)) return true;
+      staleBuilds.add(build);
+      return false;
+    });
+  }
   const legacy = legacyExtension(project);
   if (legacy) {
     legacy.phase.files = legacy.phase.files.filter((file) => {
@@ -185,6 +190,7 @@ function reconcileResources(
   // so unrelated files can coexist and a moved or shared reference is reused.
   const byPath = new Map([...managed].map(([id, filepath]) => [filepath, id]));
   for (const filepath of requested) {
+    if (!appPhase) break;
     const fileRef = byPath.get(filepath) ?? addTranslation(project, filepath);
     const basename = path.posix.basename(filepath);
     const uuid = project.generateUuid();
@@ -192,6 +198,17 @@ function reconcileResources(
     appPhase.files.push({ value: uuid, comment: `${basename} in Resources` });
   }
   pruneResources(project, staleBuilds);
+}
+
+function availableLocales() {
+  const directory = path.join(packageRoot, 'translations');
+  if (!fs.existsSync(directory)) return new Set<string>();
+  return new Set(
+    fs
+      .readdirSync(directory)
+      .filter((file) => file.endsWith('.json'))
+      .map((file) => file.slice(0, -'.json'.length))
+  );
 }
 
 // Expo composes mods in reverse. Register once per mod chain so an automatic
@@ -205,11 +222,7 @@ const withEmojiSheet: ConfigPlugin<EmojiSheetPluginProps | void> = (
   const existing = selections.get(mods);
   if (existing && props?.searchLocales === undefined) return config;
   const locales = [...new Set(props?.searchLocales ?? [])].filter((locale) => {
-    if (
-      /^[\w-]+$/.test(locale) &&
-      fs.existsSync(path.join(packageRoot, 'translations', `${locale}.json`))
-    )
-      return true;
+    if (/^[\w-]+$/.test(locale) && availableLocales().has(locale)) return true;
     console.warn(`[expo-native-sheet-emojis] Translation file not found for locale: ${locale}`);
     return false;
   });
@@ -232,6 +245,11 @@ const withEmojiSheet: ConfigPlugin<EmojiSheetPluginProps | void> = (
       new Set(files),
       new Set([installed, directory(packageRoot)])
     );
+    return config;
+  });
+
+  config = withInfoPlist(config, (config) => {
+    config.modResults[localeInfoKey] = [...selection.locales];
     return config;
   });
 
