@@ -1,28 +1,15 @@
 #!/usr/bin/env node
 
-/**
- * build-emoji-translations.mjs
- *
- * Generates per-locale translation files from Unicode CLDR emoji annotation data.
- * Each file maps emoji characters to arrays of search keywords in that locale.
- *
- * Usage: node scripts/build-emoji-translations.mjs
- *
- * Prerequisites:
- *   npm install cldr-annotations-full
- *   (or provide a path to CLDR annotation data)
- *
- * Output: translations/<locale>.json files
- */
+// CLDR 48 matches the Unicode 16 catalog and its previously published translations.
+// npm install --prefix /tmp/emoji-cldr --ignore-scripts cldr-annotations-full@48.0.0 cldr-annotations-derived-full@48.0.0
+// node scripts/build-emoji-translations.mjs /tmp/emoji-cldr/node_modules
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
-import { dirname, join } from 'path';
-import { fileURLToPath } from 'url';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const ROOT = join(__dirname, '..');
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
+const PACKAGES = process.argv[2] ?? join(ROOT, 'node_modules');
 const TRANSLATIONS_DIR = join(ROOT, 'translations');
-const EMOJIS_PATH = join(ROOT, 'ios', 'emojis.json');
 
 const SUPPORTED_LOCALES = [
   'ca',
@@ -48,71 +35,72 @@ const SUPPORTED_LOCALES = [
   'zh',
 ];
 
-function main() {
-  // Load base emoji data to get the list of all emoji characters
-  if (!existsSync(EMOJIS_PATH)) {
-    console.error('emojis.json not found. Run update-emoji-data.mjs first.');
-    process.exit(1);
-  }
-
-  const emojis = JSON.parse(readFileSync(EMOJIS_PATH, 'utf-8'));
-  const allEmoji = new Set();
-  for (const section of emojis) {
-    for (const item of section.data) {
-      allEmoji.add(item.emoji);
-    }
-  }
-
-  console.log(`Found ${allEmoji.size} emoji characters`);
-
-  // Try to find CLDR annotation data
-  const cldrPath = join(ROOT, 'node_modules', 'cldr-annotations-full', 'annotations');
-
-  if (!existsSync(cldrPath)) {
-    console.error(
-      'CLDR annotations not found. Install with:\n' +
-        '  npm install --save-dev cldr-annotations-full\n\n' +
-        'Then re-run this script.'
-    );
-    process.exit(1);
-  }
-
-  mkdirSync(TRANSLATIONS_DIR, { recursive: true });
-
-  for (const locale of SUPPORTED_LOCALES) {
-    const annotationFile = join(cldrPath, locale, 'annotations.json');
-    const derivedFile = join(cldrPath, locale, 'annotationsDerived.json');
-
-    const keywords = {};
-
-    for (const file of [annotationFile, derivedFile]) {
-      if (!existsSync(file)) continue;
-
-      try {
-        const data = JSON.parse(readFileSync(file, 'utf-8'));
-        const annotations =
-          data?.annotations?.annotations ?? data?.annotationsDerived?.annotations ?? {};
-
-        for (const [emoji, entry] of Object.entries(annotations)) {
-          if (!allEmoji.has(emoji)) continue;
-          const kw = entry.default ?? [];
-          if (kw.length > 0) {
-            if (!keywords[emoji]) keywords[emoji] = [];
-            keywords[emoji].push(...kw);
-          }
-        }
-      } catch {
-        // Skip malformed files
-      }
-    }
-
-    const outputPath = join(TRANSLATIONS_DIR, `${locale}.json`);
-    writeFileSync(outputPath, JSON.stringify(keywords, null, 0), 'utf-8');
-    const size = (Buffer.byteLength(JSON.stringify(keywords)) / 1024).toFixed(0);
-    console.log(`  ${locale}: ${Object.keys(keywords).length} emoji, ${size}KB`);
-  }
-
-  console.log(`\nDone. Translation files written to translations/`);
+// Match the fallback in both native pickers, while emitting their exact catalog key.
+function stripSelectors(emoji) {
+  return emoji.replace(/[\uFE0E\uFE0F]/g, '');
 }
 
-main();
+function loadCatalog() {
+  const sections = JSON.parse(readFileSync(join(ROOT, 'ios', 'emojis.json'), 'utf8'));
+  const catalog = new Map();
+  for (const { data } of sections) {
+    for (const { emoji } of data) {
+      const key = stripSelectors(emoji);
+      if (catalog.has(key)) {
+        throw new Error('Ambiguous catalog keys: ' + catalog.get(key) + ' and ' + emoji);
+      }
+      catalog.set(key, emoji);
+    }
+  }
+  return catalog;
+}
+
+function readAnnotations(pkg, group, locale) {
+  const file = join(PACKAGES, pkg, group, locale, 'annotations.json');
+  try {
+    const data = JSON.parse(readFileSync(file, 'utf8'));
+    const entries = Object.entries(data[group].annotations);
+    if (!entries.length) throw new Error('Empty annotations');
+    return entries;
+  } catch (error) {
+    throw new Error('Cannot read ' + file, { cause: error });
+  }
+}
+
+function buildLocale(catalog, locale) {
+  const base = readAnnotations('cldr-annotations-full', 'annotations', locale);
+  const derived = readAnnotations('cldr-annotations-derived-full', 'annotationsDerived', locale);
+  const keywords = new Map();
+
+  for (const entries of [base, derived]) {
+    for (const [source, entry] of entries) {
+      const emoji = catalog.get(stripSelectors(source));
+      if (!emoji) continue;
+      const terms = keywords.get(emoji) ?? new Set();
+      // Derived flag keywords often contain only "flag". The name contains the country.
+      const lists = entries === derived ? [entry.default, entry.tts ?? []] : [entry.default];
+      for (const list of lists) {
+        if (!Array.isArray(list) || !list.every(term => typeof term === 'string' && term.trim())) {
+          throw new Error('Invalid CLDR keywords for ' + locale + ' ' + source);
+        }
+        for (const term of list) terms.add(term);
+      }
+      if (terms.size) keywords.set(emoji, terms);
+    }
+  }
+
+  // CLDR 48 does not supply these Swedish keycap annotations.
+  const optional = locale === 'sv' ? ['#️⃣', '*️⃣', '🔟'] : [];
+  const missing = [...catalog.values()].filter(emoji => !keywords.has(emoji) && !optional.includes(emoji));
+  if (missing.length) throw new Error('Missing CLDR keywords for ' + locale + ' ' + missing.join(' '));
+  return Object.fromEntries([...keywords].map(([emoji, terms]) => [emoji, [...terms]]));
+}
+
+const catalog = loadCatalog();
+// Validate every locale before replacing any shipped files.
+const output = SUPPORTED_LOCALES.map(locale => [locale, buildLocale(catalog, locale)]);
+mkdirSync(TRANSLATIONS_DIR, { recursive: true });
+for (const [locale, keywords] of output) {
+  writeFileSync(join(TRANSLATIONS_DIR, locale + '.json'), JSON.stringify(keywords));
+  console.log(locale, Object.keys(keywords).length, 'emoji');
+}
