@@ -10,5 +10,15 @@ struct EmojiSheetPresentationGateTests {
         precondition(EmojiSheetPresentationGate.decide(hasCurrent: true, isClosing: true, isAttached: true) == .replace)
         precondition(EmojiSheetPresentationGate.decide(hasCurrent: true, isClosing: false, isAttached: false) == .replace)
         precondition(EmojiSheetPresentationGate.decide(hasCurrent: true, isClosing: true, isAttached: false) == .replace)
+
+        precondition(EmojiSheetPresentationGate.isStale(ownerAlive: true, ownedByCaller: false, callerIsDestroyed: false))
+        precondition(!EmojiSheetPresentationGate.isStale(ownerAlive: true, ownedByCaller: true, callerIsDestroyed: false))
+        precondition(EmojiSheetPresentationGate.isStale(ownerAlive: true, ownedByCaller: true, callerIsDestroyed: true))
+        precondition(!EmojiSheetPresentationGate.isStale(ownerAlive: true, ownedByCaller: false, callerIsDestroyed: true))
+        for owned in [false, true] {
+            for destroyed in [false, true] {
+                precondition(EmojiSheetPresentationGate.isStale(ownerAlive: false, ownedByCaller: owned, callerIsDestroyed: destroyed))
+            }
+        }
     }
 }

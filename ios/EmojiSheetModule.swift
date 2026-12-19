@@ -7,11 +7,21 @@ public class EmojiSheetModule: Module {
         let controller: SheetViewController
         let promise: Promise
         weak var previousKeyWindow: UIWindow?
+        weak var owner: EmojiSheetModule?
+        let ownerID: ObjectIdentifier
         var dismissPromises: [Promise] = []
         var result: [String: Any]?
         var sceneObserver: NSObjectProtocol?
 
-        init(window: UIWindow, controller: SheetViewController, promise: Promise, previousKeyWindow: UIWindow?) {
+        init(
+            owner: EmojiSheetModule,
+            window: UIWindow,
+            controller: SheetViewController,
+            promise: Promise,
+            previousKeyWindow: UIWindow?
+        ) {
+            self.owner = owner
+            self.ownerID = ObjectIdentifier(owner)
             self.window = window
             self.controller = controller
             self.promise = promise
@@ -41,6 +51,7 @@ public class EmojiSheetModule: Module {
         }
     }
 
+    private static let openPresentations = NSHashTable<Presentation>.weakObjects()
     private var currentPresentation: Presentation?
 
     public func definition() -> ModuleDefinition {
@@ -50,23 +61,21 @@ public class EmojiSheetModule: Module {
 
         OnCreate {
             EmojiSheetUIView.warmCache()
+            let moduleID = ObjectIdentifier(self)
             DispatchQueue.main.async {
                 KeyboardFrameTracker.shared.start()
+                EmojiSheetModule.tearDownPresentations(stale: moduleID, callerIsDestroyed: false)
             }
         }
 
         OnDestroy {
-            let presentation = self.currentPresentation
-            self.currentPresentation = nil
-            guard let presentation else { return }
-            let tearDown = {
-                presentation.stopObservingScene()
-                presentation.hideWindow()
-            }
+            let moduleID = ObjectIdentifier(self)
             if Thread.isMainThread {
-                tearDown()
+                EmojiSheetModule.tearDownPresentations(stale: moduleID, callerIsDestroyed: true)
             } else {
-                DispatchQueue.main.async(execute: tearDown)
+                DispatchQueue.main.async {
+                    EmojiSheetModule.tearDownPresentations(stale: moduleID, callerIsDestroyed: true)
+                }
             }
         }
 
@@ -233,12 +242,14 @@ public class EmojiSheetModule: Module {
         sheetVC.gestureEnabled = gestureEnabled
         sheetVC.embedPickerView(pickerView)
         let presentation = Presentation(
+            owner: self,
             window: window,
             controller: sheetVC,
             promise: promise,
             previousKeyWindow: inheritedKeyWindow ?? windowScene.keyWindow
         )
         currentPresentation = presentation
+        Self.openPresentations.add(presentation)
         let presentationId = options["presentationId"] as? String
         presentation.sceneObserver = NotificationCenter.default.addObserver(
             forName: UIScene.didDisconnectNotification,
@@ -294,10 +305,26 @@ public class EmojiSheetModule: Module {
     private func finish(_ presentation: Presentation) {
         guard currentPresentation === presentation else { return }
         currentPresentation = nil
+        Self.openPresentations.remove(presentation)
         presentation.stopObservingScene()
         presentation.promise.resolve(presentation.result ?? ["cancelled": true])
         for promise in presentation.dismissPromises {
             promise.resolve()
+        }
+    }
+
+    private static func tearDownPresentations(stale moduleID: ObjectIdentifier, callerIsDestroyed: Bool) {
+        for presentation in openPresentations.allObjects where EmojiSheetPresentationGate.isStale(
+            ownerAlive: presentation.owner != nil,
+            ownedByCaller: presentation.ownerID == moduleID,
+            callerIsDestroyed: callerIsDestroyed
+        ) {
+            openPresentations.remove(presentation)
+            if let owner = presentation.owner, owner.currentPresentation === presentation {
+                owner.currentPresentation = nil
+            }
+            presentation.stopObservingScene()
+            presentation.hideWindow()
         }
     }
 

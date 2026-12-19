@@ -7,4 +7,8 @@ enum EmojiSheetPresentationGate: Equatable {
         guard hasCurrent else { return .present }
         return isClosing || !isAttached ? .replace : .reject
     }
+
+    static func isStale(ownerAlive: Bool, ownedByCaller: Bool, callerIsDestroyed: Bool) -> Bool {
+        !ownerAlive || ownedByCaller == callerIsDestroyed
+    }
 }
