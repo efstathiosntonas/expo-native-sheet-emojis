@@ -22,7 +22,7 @@ public class EmojiSheetModule: Module {
     public func definition() -> ModuleDefinition {
         Name("EmojiSheet")
 
-        Events("onSheetOpened")
+        Events("onSheetOpened", "onEmojiSheetViewDismissed")
 
         OnCreate {
             EmojiSheetUIView.warmCache()
@@ -70,13 +70,13 @@ public class EmojiSheetModule: Module {
                 view.updateLayoutDirection(direction ?? "auto")
             }
             Prop("columns") { (view, columns: Int?) in
-                view.updateColumns(columns ?? 7)
+                view.updateColumns(columns ?? PickerInputs.columns())
             }
             Prop("emojiSize") { (view, size: Double?) in
-                view.updateEmojiSize(CGFloat(size ?? 32))
+                view.updateEmojiSize(size ?? PickerInputs.emojiSize())
             }
             Prop("recentLimit") { (view, limit: Int?) in
-                view.updateRecentLimit(limit ?? 30)
+                view.updateRecentLimit(limit ?? PickerInputs.recentLimit())
             }
             Prop("showSearch") { (view, show: Bool?) in
                 view.updateShowSearch(show ?? true)
@@ -134,14 +134,14 @@ public class EmojiSheetModule: Module {
 
         // Parse new options
         let snapPoints = (options["snapPoints"] as? [Double]) ?? [0.5, 1.0]
-        let columns = (options["columns"] as? Int) ?? 7
-        let emojiSize = options["emojiSize"] as? Double ?? 32
+        let columns = (options["columns"] as? Int) ?? PickerInputs.columns()
+        let emojiSize: CGFloat = options["emojiSize"] as? Double ?? PickerInputs.emojiSize()
         let showSearch = (options["showSearch"] as? Bool) ?? true
         let showRecents = (options["showRecents"] as? Bool) ?? true
         let enableSkinTones = (options["enableSkinTones"] as? Bool) ?? true
         let enableHaptics = (options["enableHaptics"] as? Bool) ?? true
         let enableAnimations = (options["enableAnimations"] as? Bool) ?? false
-        let recentLimit = (options["recentLimit"] as? Int) ?? 30
+        let recentLimit = (options["recentLimit"] as? Int) ?? PickerInputs.recentLimit()
         let gestureEnabled = (options["gestureEnabled"] as? Bool) ?? true
         let backdropOpacity = options["backdropOpacity"] as? Double ?? (isDark ? 0.4 : 0.22)
         let categoryBarPosition = (options["categoryBarPosition"] as? String) ?? "top"
@@ -202,7 +202,7 @@ public class EmojiSheetModule: Module {
         if let sp = options["searchPlaceholder"] as? String { pickerView.searchPlaceholder = sp }
         if let nr = options["noResultsText"] as? String { pickerView.noResultsText = nr }
         pickerView.columns = columns
-        pickerView.emojiSize = CGFloat(emojiSize)
+        pickerView.emojiSize = emojiSize
         pickerView.showSearch = showSearch
         pickerView.showRecents = showRecents
         pickerView.enableSkinTones = enableSkinTones
@@ -305,15 +305,9 @@ public class EmojiSheetModule: Module {
 
 // MARK: - Sheet VC
 
-private final class SheetViewController: UIViewController, UIGestureRecognizerDelegate {
+private final class SheetViewController: UIViewController, UIGestureRecognizerDelegate, EmojiSheetGestureDelegate {
     private enum Layout {
         static let backdropAlpha: CGFloat = 1
-        static let dismissTranslationThreshold: CGFloat = 120
-        static let dismissVelocityThreshold: CGFloat = 1200
-        static let expandTranslationThreshold: CGFloat = 72
-        static let collapseTranslationThreshold: CGFloat = 72
-        static let expandVelocityThreshold: CGFloat = -400
-        static let collapseVelocityThreshold: CGFloat = 700
         static let minimumMediumVisibleHeight: CGFloat = 360
         static let sheetCornerRadius: CGFloat = 16
         static let sheetTopInset: CGFloat = 8
@@ -323,10 +317,7 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
         static let fullHeightPanActivationZone: CGFloat = 40
     }
 
-    private enum Detent {
-        case medium
-        case large
-    }
+    private typealias Detent = EmojiSheetDetent
 
     private enum Drag {
         case handle(CGFloat)
@@ -401,7 +392,9 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
             self.applyDetentLayout()
             self.view.layoutIfNeeded()
         } completion: { [weak self] finished in
-            guard let self, finished, !self.isAnimatingDismissal else { return }
+            // A keyboard animation can interrupt entry while the sheet stays visible.
+            guard let self, !self.isAnimatingDismissal,
+                  finished || self.viewIfLoaded?.window?.isHidden == false else { return }
             self.onAppear?()
         }
     }
@@ -434,11 +427,7 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
         embeddedView.onSearchFocusChanged = { [weak self] focused in
             self?.setSearchFocused(focused)
         }
-        if gestureEnabled {
-            embeddedView.onSheetGesture = { [weak self] gesture in
-                self?.handleGridGesture(gesture)
-            }
-        }
+        embeddedView.sheetGestureDelegate = self
 
         NSLayoutConstraint.activate([
             embeddedView.topAnchor.constraint(equalTo: contentContainerView.topAnchor),
@@ -550,7 +539,12 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
         }
     }
 
-    private func handleGridGesture(_ gesture: EmojiGridView.SheetGesture) {
+    var canPullSheet: Bool {
+        if case .handle = drag { return false }
+        return !isAnimatingDismissal && currentDetent.acceptsGridPull(gestureEnabled: gestureEnabled)
+    }
+
+    func handleGridGesture(_ gesture: EmojiGridDrag.Gesture) {
         guard !isAnimatingDismissal else { return }
         if case .handle = drag { return }
         switch gesture {
@@ -558,7 +552,6 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
             guard currentDetent != .large else { return }
             setDetent(.large, animated: true)
         case .pull(let distance):
-            guard currentDetent == .large else { return }
             if drag == nil {
                 sheetContainerView.layer.removeAllAnimations()
                 dismissKeyboardForSheetDrag()
@@ -593,6 +586,9 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
         let velocity = panGesture.velocity(in: sheetContainerView)
         guard abs(velocity.y) >= abs(velocity.x) else {
             return false
+        }
+        if !gestureEnabled {
+            return currentDetent == .medium && velocity.y < 0
         }
 
         if currentDetent == .large {
@@ -645,12 +641,11 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
         sheetContainerView.addSubview(grabberHitAreaView)
         grabberHitAreaView.addSubview(grabberView)
 
-        if gestureEnabled {
-            let panGesture = UIPanGestureRecognizer(target: self, action: #selector(handleSheetPan(_:)))
-            panGesture.delegate = self
-            sheetContainerView.addGestureRecognizer(panGesture)
-            panGestureRecognizer = panGesture
-        }
+        let panGesture = UIPanGestureRecognizer(target: self, action: #selector(handleSheetPan(_:)))
+        panGesture.delegate = self
+        let panTarget = gestureEnabled ? sheetContainerView : grabberHitAreaView
+        panTarget.addGestureRecognizer(panGesture)
+        panGestureRecognizer = panGesture
 
         let sheetTopConstraint = sheetContainerView.topAnchor.constraint(
             equalTo: view.safeAreaLayoutGuide.topAnchor,
@@ -707,7 +702,8 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
     @objc private func handleSheetPan(_ gesture: UIPanGestureRecognizer) {
         guard !isAnimatingDismissal else { return }
         if case .grid = drag { return }
-        let deltaY = gesture.translation(in: view).y
+        let translationY = gesture.translation(in: view).y
+        let deltaY = gestureEnabled ? translationY : min(translationY, 0)
         let belowMedium = translation(for: currentDetent) + deltaY - translation(for: .medium)
 
         switch gesture.state {
@@ -725,30 +721,15 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
             setDetent(currentDetent, animated: true)
         case .ended:
             drag = nil
-            let velocityY = gesture.velocity(in: view).y
-            let shouldDismiss =
-                belowMedium > Layout.dismissTranslationThreshold ||
-                velocityY > Layout.dismissVelocityThreshold
-
-            if shouldDismiss {
-                requestDismiss()
+            if let target = currentDetent.target(
+                deltaY: deltaY,
+                velocityY: gesture.velocity(in: view).y,
+                separation: translation(for: .medium) - translation(for: .large),
+                gestureEnabled: gestureEnabled
+            ) {
+                setDetent(target, animated: true)
             } else {
-                let targetDetent: Detent
-
-                switch currentDetent {
-                case .medium:
-                    let shouldExpand =
-                        deltaY <= -Layout.expandTranslationThreshold ||
-                        velocityY <= Layout.expandVelocityThreshold
-                    targetDetent = shouldExpand ? .large : .medium
-                case .large:
-                    let shouldCollapse =
-                        deltaY >= Layout.collapseTranslationThreshold ||
-                        velocityY >= Layout.collapseVelocityThreshold
-                    targetDetent = shouldCollapse ? .medium : .large
-                }
-
-                setDetent(targetDetent, animated: true)
+                requestDismiss()
             }
         default:
             break

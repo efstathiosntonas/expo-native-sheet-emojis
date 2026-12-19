@@ -1899,6 +1899,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@react-native/normalize-colors@npm:0.83.10":
+  version: 0.83.10
+  resolution: "@react-native/normalize-colors@npm:0.83.10"
+  checksum: 10c0/7bd0ba3ac629934eaaeaba6cd285fbdd8864bdc05d2f38aadf416d6be315554ffb58a5f4e68ca087d8f63dbad81d066cabf7d31df1d694d8b3d664e24e161c80
+  languageName: node
+  linkType: hard
+
 "@react-native/normalize-colors@npm:0.83.2":
   version: 0.83.2
   resolution: "@react-native/normalize-colors@npm:0.83.2"
@@ -3038,8 +3045,10 @@ __metadata:
     escape-string-regexp: "npm:^4.0.0"
     expo: "npm:~55.0.7"
     expo-status-bar: "npm:~55.0.4"
+    expo-system-ui: "npm:~55.0.10"
     react: "npm:19.2.0"
     react-native: "npm:0.83.2"
+    react-native-safe-area-context: "npm:~5.6.2"
     typescript: "npm:~5.9.3"
   languageName: unknown
   linkType: soft
@@ -3146,6 +3155,23 @@ __metadata:
     react: "*"
     react-native: "*"
   checksum: 10c0/80258eb39fa34fec3ee4a6b6e47b224ad1661618876add00d542f797e8db9188753396b77103fac7bd4a1d9c473942071aab0b7a3045fdffd24c3af467b59ffb
+  languageName: node
+  linkType: hard
+
+"expo-system-ui@npm:~55.0.10":
+  version: 55.0.22
+  resolution: "expo-system-ui@npm:55.0.22"
+  dependencies:
+    "@react-native/normalize-colors": "npm:0.83.10"
+    debug: "npm:^4.3.2"
+  peerDependencies:
+    expo: "*"
+    react-native: "*"
+    react-native-web: "*"
+  peerDependenciesMeta:
+    react-native-web:
+      optional: true
+  checksum: 10c0/a7361d6c7e6ea71c4b3118743e9a21b532b63397397684a12ec93a3cb5a8a9819cdae8f5d297024ff9caad7b998696b9efbbe922b9b163a209656f3b0c8028e3
   languageName: node
   linkType: hard
 
@@ -5193,6 +5219,16 @@ __metadata:
     react: "*"
     react-native: "*"
   checksum: 10c0/28cebd5f1f3632864ff5e342278721d1e5e38627ae73859a8814012116ef15c629fee7137a6c9c97bb05d94bbe639b0b47e69b36fc2735ab53ed31570140663f
+  languageName: node
+  linkType: hard
+
+"react-native-safe-area-context@npm:~5.6.2":
+  version: 5.6.2
+  resolution: "react-native-safe-area-context@npm:5.6.2"
+  peerDependencies:
+    react: "*"
+    react-native: "*"
+  checksum: 10c0/3c8df21a1dbac83116b9c9bd5d20b7c1bb7649ecef44a111af6fb6b237241f5f4d692189eec30a69f5701b857249257da3621b9e17165460a2bb71faac7b92ae
   languageName: node
   linkType: hard
 
