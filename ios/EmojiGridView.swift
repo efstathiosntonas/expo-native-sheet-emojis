@@ -5,16 +5,15 @@ protocol EmojiGridViewDelegate: AnyObject {
     func gridView(_ gridView: EmojiGridView, didScrollToSectionAt index: Int)
 }
 
-class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegate {
-    enum SheetGesture {
-        case expand
-        case pull(CGFloat)
-        case release(distance: CGFloat, velocity: CGFloat)
-        case cancel
-    }
+@MainActor
+protocol EmojiSheetGestureDelegate: AnyObject {
+    var canPullSheet: Bool { get }
+    func handleGridGesture(_ gesture: EmojiGridDrag.Gesture)
+}
 
+class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegate {
     weak var delegate: EmojiGridViewDelegate?
-    var onSheetGesture: ((SheetGesture) -> Void)?
+    weak var sheetGestureDelegate: EmojiSheetGestureDelegate?
 
     var columns: Int = 7 {
         didSet { if columns != oldValue { rebuildLayout() } }
@@ -45,10 +44,7 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
     private var collectionView: UICollectionView!
     private var skinTonePicker: EmojiSkinTonePicker?
     private var isScrollingProgrammatically = false
-    private var lastContentOffsetY: CGFloat = 0
-    private var didRequestSheetExpansionDuringDrag = false
-    private let topPullActivationThreshold: CGFloat = 32
-    private var topPullStartTranslationY: CGFloat?
+    private var sheetDrag = EmojiGridDrag()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -303,8 +299,8 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         dismissSkinTonePicker()
 
-        if scrollView.isDragging, let onSheetGesture {
-            handleSheetDrag(scrollView, send: onSheetGesture)
+        if scrollView.isDragging, let sheetGestureDelegate {
+            handleSheetDrag(scrollView, delegate: sheetGestureDelegate)
         }
         guard !isScrollingProgrammatically else { return }
 
@@ -328,37 +324,28 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
         }
     }
 
-    private func handleSheetDrag(_ scrollView: UIScrollView, send: (SheetGesture) -> Void) {
-        let currentOffsetY = scrollView.contentOffset.y
-        let deltaY = currentOffsetY - lastContentOffsetY
-        lastContentOffsetY = currentOffsetY
+    private func handleSheetDrag(_ scrollView: UIScrollView, delegate: EmojiSheetGestureDelegate) {
         let top = -scrollView.adjustedContentInset.top
-        let translation = scrollView.panGestureRecognizer.translation(in: scrollView).y
-        if topPullStartTranslationY == nil, currentOffsetY <= top + 1, translation > topPullActivationThreshold {
-            topPullStartTranslationY = translation
-        }
-        if let start = topPullStartTranslationY {
-            if currentOffsetY != top { scrollView.contentOffset.y = top }
-            send(.pull(max(0, translation - start)))
-        } else if deltaY > 2, !didRequestSheetExpansionDuringDrag {
-            didRequestSheetExpansionDuringDrag = true
-            send(.expand)
+        guard let gesture = sheetDrag.update(
+            translationY: scrollView.panGestureRecognizer.translation(in: scrollView).y,
+            atTop: scrollView.contentOffset.y <= top + 1,
+            canPull: delegate.canPullSheet
+        ) else { return }
+        delegate.handleGridGesture(gesture)
+        if case .pull = gesture, scrollView.contentOffset.y != top {
+            scrollView.contentOffset.y = top
         }
     }
 
     // The scroll delegate's end-drag callback doesn't distinguish a cancelled pan.
     @objc private func handlePullEnd(_ pan: UIPanGestureRecognizer) {
-        guard let start = topPullStartTranslationY else { return }
-        switch pan.state {
-        case .ended:
-            topPullStartTranslationY = nil
-            let distance = max(0, pan.translation(in: collectionView).y - start)
-            onSheetGesture?(.release(distance: distance, velocity: pan.velocity(in: collectionView).y))
-        case .cancelled, .failed:
-            topPullStartTranslationY = nil
-            onSheetGesture?(.cancel)
-        default:
-            break
+        guard pan.state == .ended || pan.state == .cancelled || pan.state == .failed else { return }
+        if let gesture = sheetDrag.end(
+            translationY: pan.translation(in: collectionView).y,
+            velocityY: pan.velocity(in: collectionView).y,
+            cancelled: pan.state != .ended
+        ) {
+            sheetGestureDelegate?.handleGridGesture(gesture)
         }
     }
 
@@ -368,9 +355,7 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         isScrollingProgrammatically = false
-        lastContentOffsetY = scrollView.contentOffset.y
-        didRequestSheetExpansionDuringDrag = false
-        topPullStartTranslationY = nil
+        sheetDrag = EmojiGridDrag()
     }
 
     // MARK: - Skin Tone Picker
