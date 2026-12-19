@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewTreeObserver
 import android.view.View
@@ -103,8 +104,10 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     var onEmojiSelected: ((Map<String, Any>) -> Unit)? = null
     var onSearchFocused: ((Boolean) -> Unit)? = null
     // Configurable properties
-    var columns: Int = 7
-    var emojiSize: Float = 32f
+    var columns = PickerInputs.columns()
+        set(value) { field = PickerInputs.columns(value) }
+    var emojiSize = PickerInputs.emojiSize()
+        set(value) { field = PickerInputs.emojiSize(value) }
     var showSearch: Boolean = true
         set(value) {
             if (field == value) return
@@ -120,7 +123,8 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         }
     var enableHaptics: Boolean = true
     var enableAnimations: Boolean = false
-    var recentLimit: Int = 30
+    var recentLimit = PickerInputs.recentLimit()
+        set(value) { field = PickerInputs.recentLimit(value) }
     var categoryBarPosition: String = "top"
     var layoutDirectionProp: String = "auto"
         set(value) {
@@ -151,11 +155,19 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     private var isSearchActive = false
     private var bottomPillContainer: View? = null
     private var bottomBarWrapper: FrameLayout? = null
-    private var suppressCategorySync = false
+    private val categorySync = GridCategorySync(::syncVisibleCategory)
     private var currentSearchQuery = ""
     private var isModal = false
-    private var isSheetExpanded = false
-    private var isSheetExpansionInProgress = false
+    internal var sheetGestureState = SheetGestureState.COMPACT
+        set(value) {
+            if (value == field) return
+            field = value
+            if (value == SheetGestureState.MOVING) recyclerView.stopScroll()
+            if (!value.acceptsInput) {
+                cancelPendingInputEvents()
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            }
+        }
     private var hasSearchFocus = false
     private var keyboardVisible = false
     private var embeddedImeBottom = 0
@@ -233,14 +245,10 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
 
         recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
-                if (suppressCategorySync || isSearchActive) return
-                val firstVisible = gridLayoutManager.findFirstVisibleItemPosition()
-                if (firstVisible != RecyclerView.NO_POSITION) {
-                    val catIndex = gridAdapter.getCategoryIndexForPosition(firstVisible)
-                    categoryStrip.setSelectedCategory(catIndex)
-                }
+                categorySync.onScrolled()
             }
         })
+        recyclerView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> categorySync.onLayout() }
 
         // Wrap grid + empty state in a FrameLayout so they share the same space
         val density = context.resources.displayMetrics.density
@@ -305,25 +313,25 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
                         downY = e.rawY
                         // Material can intercept the first MOVE before the grid
                         // can distinguish scrolling from a pull at the top.
-                        if (isSheetExpanded) {
+                        if (sheetGestureState.protectsGridTouch(startedAtTop)) {
                             rv.parent?.requestDisallowInterceptTouchEvent(true)
                         }
-                        if (isSheetExpansionInProgress) rv.stopScroll()
+                        if (sheetGestureState == SheetGestureState.MOVING) rv.stopScroll()
                     }
                     MotionEvent.ACTION_MOVE -> {
                         if (!tracking) return false
                         val dy = e.rawY - downY
                         if (abs(dy) <= slop || abs(dy) <= abs(e.rawX - downX)) return false
                         // A tap must still reach the cell while the sheet settles.
-                        if (isSheetExpansionInProgress) return true
-                        if (!isSheetExpanded && dy < 0f) {
+                        if (sheetGestureState == SheetGestureState.MOVING) return true
+                        if (sheetGestureState == SheetGestureState.COMPACT && dy < 0f) {
                             expand()
                             return true
                         }
                         // A drag that began in the middle of the grid belongs
                         // to RecyclerView, even if it later reaches the first row.
                         tracking = false
-                        if (allowDismissGesture && isSheetExpanded && dy > 0f &&
+                        if (allowDismissGesture && sheetGestureState == SheetGestureState.EXPANDED && dy > 0f &&
                             startedAtTop && !rv.canScrollVertically(-1)
                         ) {
                             velocity = VelocityTracker.obtain()
@@ -390,19 +398,12 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         })
     }
 
-    fun setSheetExpanded(expanded: Boolean) {
-        isSheetExpanded = expanded
-        if (expanded) {
-            isSheetExpansionInProgress = false
-        }
-    }
+    // Block taps and long presses before the grid can perform feedback or save a selection.
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean =
+        !sheetGestureState.acceptsInput || super.dispatchTouchEvent(event)
 
-    fun setSheetExpansionInProgress(inProgress: Boolean) {
-        isSheetExpansionInProgress = inProgress
-        if (inProgress) {
-            recyclerView.stopScroll()
-        }
-    }
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        !sheetGestureState.acceptsInput || super.dispatchKeyEvent(event)
 
     // The dialog owns its insets. An embedded grid can sit anywhere in the
     // window, including inside content already resized or scrolled above the IME.
@@ -555,6 +556,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     private fun setGridItems(items: List<EmojiGridAdapter.ListItem>, sectionPositions: List<Int>) {
         tonePopup?.dismiss()
         gridAdapter.setItems(items, sectionPositions)
+        categorySync.onRebuild()
         stickyHeaderDecoration.invalidateCache()
         recyclerView.invalidateItemDecorations()
     }
@@ -677,11 +679,16 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     private fun scrollToCategory(index: Int) {
         val positions = gridAdapter.getSectionPositions()
         if (index in positions.indices) {
-            suppressCategorySync = true
+            categorySync.onTabScroll()
             gridLayoutManager.scrollToPositionWithOffset(positions[index], 0)
-            recyclerView.post {
-                suppressCategorySync = false
-            }
+        }
+    }
+
+    private fun syncVisibleCategory() {
+        if (isSearchActive) return
+        val firstVisible = gridLayoutManager.findFirstVisibleItemPosition()
+        if (firstVisible != RecyclerView.NO_POSITION) {
+            categoryStrip.setSelectedCategory(gridAdapter.getCategoryIndexForPosition(firstVisible))
         }
     }
 

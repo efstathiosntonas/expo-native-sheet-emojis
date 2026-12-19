@@ -79,8 +79,9 @@ declare class EmojiSheetModuleType extends NativeModule<{
 const NativeEmojiSheet = requireNativeModule<EmojiSheetModuleType>('EmojiSheet');
 
 let nextPresentationId = 0;
-// Older native builds emit an empty event. Only the first pending request can own it.
-let legacyPresentationId: string | undefined;
+// Older builds send an empty event. Its owner is the oldest pending request,
+// including requests without an onOpen listener.
+const pendingPresentationIds = new Set<string>();
 
 export type { EmojiSheetResult };
 
@@ -90,23 +91,23 @@ export default {
     const presentationId = String(++nextPresentationId);
     const nativeOptions = flattenOptions(options);
     nativeOptions.presentationId = presentationId;
-    legacyPresentationId ??= presentationId;
+    pendingPresentationIds.add(presentationId);
     let subscription: ReturnType<typeof NativeEmojiSheet.addListener> | null = null;
 
     try {
       if (onOpen) {
         subscription = NativeEmojiSheet.addListener('onSheetOpened', (event) => {
-          if (!subscription || (event?.presentationId ?? legacyPresentationId) !== presentationId)
-            return;
+          const owner = event?.presentationId ?? pendingPresentationIds.values().next().value;
+          if (!subscription || owner !== presentationId) return;
           subscription.remove();
           subscription = null;
-          onOpen();
+          onOpen.call(options);
         });
       }
 
       return await NativeEmojiSheet.present(nativeOptions);
     } finally {
-      if (legacyPresentationId === presentationId) legacyPresentationId = undefined;
+      pendingPresentationIds.delete(presentationId);
       subscription?.remove();
       subscription = null;
     }

@@ -7,6 +7,46 @@ import org.junit.Test
 
 class EmojiGridLayoutTest {
     @Test
+    fun rebuildingSyncsTheNewSectionAtTheSameVisiblePositionAfterLayout() {
+        var firstVisible = 0
+        var selected = 1 // The strip preserved Smileys by key when Recents was inserted.
+        var headers = listOf(0, 3, 10)
+        val sync = GridCategorySync { selected = headers.categoryIndexAt(firstVisible) }
+        sync.onRebuild()
+        sync.onLayout()
+        assertEquals(0, selected)
+
+        firstVisible = 8
+        sync.onScrolled()
+        assertEquals(1, selected)
+        headers = listOf(0, 5, 7)
+        sync.onRebuild()
+        sync.onLayout()
+        assertEquals(2, selected)
+    }
+
+    @Test
+    fun latestTabOrRebuildRequestOwnsTheNextLayout() {
+        var selected = 2
+        var firstVisible = 4
+        val sync = GridCategorySync { selected = listOf(0, 3, 10).categoryIndexAt(firstVisible) }
+        sync.onRebuild()
+        sync.onTabScroll()
+        sync.onScrolled()
+        sync.onLayout()
+        assertEquals(2, selected)
+        sync.onScrolled()
+        assertEquals(1, selected)
+
+        sync.onTabScroll()
+        sync.onRebuild()
+        // Clearing search schedules a jump to the beginning before layout.
+        firstVisible = 0
+        sync.onLayout()
+        assertEquals(0, selected)
+    }
+
+    @Test
     fun headerLookupHandlesEmptyResultsAndTheLastSection() {
         assertEquals(-1, emptyList<Int>().categoryIndexAt(0))
         assertEquals(0, listOf(0).categoryIndexAt(1800))

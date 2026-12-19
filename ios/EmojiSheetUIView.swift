@@ -46,18 +46,24 @@ class EmojiSheetUIView: UIView,
         didSet { if let v = noResultsText { emptyStateLabel.text = v } }
     }
     var onSearchFocusChanged: ((Bool) -> Void)?
-    var onSheetGesture: ((EmojiGridView.SheetGesture) -> Void)? {
-        get { gridView.onSheetGesture }
-        set { gridView.onSheetGesture = newValue }
+    var sheetGestureDelegate: EmojiSheetGestureDelegate? {
+        get { gridView.sheetGestureDelegate }
+        set { gridView.sheetGestureDelegate = newValue }
     }
 
     // MARK: - Configurable Properties
 
-    var columns: Int = 7 {
-        didSet { gridView.columns = columns }
+    var columns = PickerInputs.columns() {
+        didSet {
+            columns = PickerInputs.columns(columns)
+            gridView.columns = columns
+        }
     }
-    var emojiSize: CGFloat = 32 {
-        didSet { gridView.emojiSize = emojiSize }
+    var emojiSize = PickerInputs.emojiSize() {
+        didSet {
+            emojiSize = PickerInputs.emojiSize(emojiSize)
+            gridView.emojiSize = emojiSize
+        }
     }
     var showSearch: Bool = true {
         didSet {
@@ -81,8 +87,11 @@ class EmojiSheetUIView: UIView,
     var enableAnimations: Bool = false {
         didSet { gridView.enableAnimations = enableAnimations }
     }
-    var recentLimit: Int = 30 {
-        didSet { if recentLimit != oldValue { rebuildLoadedSections() } }
+    var recentLimit = PickerInputs.recentLimit() {
+        didSet {
+            recentLimit = PickerInputs.recentLimit(recentLimit)
+            if recentLimit != oldValue { rebuildLoadedSections() }
+        }
     }
     var categoryBarPosition: String = "top" {
         didSet { if categoryBarPosition != oldValue { configureLayout() } }
@@ -125,20 +134,6 @@ class EmojiSheetUIView: UIView,
     private var placementConstraints: [NSLayoutConstraint] = []
 
     private static let frequentlyUsedKey = "EmojiSheet_FrequentlyUsed"
-
-    private static let categoryDisplayNames: [String: String] = [
-        "smileys_emotion": "Smileys & Emotion",
-        "people_body": "People & Body",
-        "animals_nature": "Animals & Nature",
-        "food_drink": "Food & Drink",
-        "travel_places": "Travel & Places",
-        "activities": "Activities",
-        "objects": "Objects",
-        "symbols": "Symbols",
-        "flags": "Flags",
-        "frequently_used": "Frequently Used",
-        "search_results": "Search Results",
-    ]
 
     // MARK: - Init
 
@@ -514,7 +509,7 @@ class EmojiSheetUIView: UIView,
     }
 
     private var mergedCategoryNames: [String: String] {
-        var names = Self.categoryDisplayNames
+        var names = EmojiLabels.defaultCategoryNames
         if let custom = categoryNames {
             for (key, value) in custom {
                 names[key] = value

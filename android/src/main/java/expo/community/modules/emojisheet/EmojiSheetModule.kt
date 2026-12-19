@@ -54,7 +54,7 @@ class EmojiSheetModule : Module() {
         ModuleDefinition {
             Name("EmojiSheet")
 
-            Events("onSheetOpened")
+            Events("onSheetOpened", "onEmojiSheetViewDismissed")
 
             OnCreate {
                 val ctx = appContext.reactContext ?: return@OnCreate
@@ -104,13 +104,13 @@ class EmojiSheetModule : Module() {
                     view.updateLayoutDirection(direction ?: "auto")
                 }
                 Prop("columns") { view: EmojiSheetContentView, columns: Int? ->
-                    view.updateColumns(columns ?: 7)
+                    view.updateColumns(columns ?: PickerInputs.columns())
                 }
                 Prop("emojiSize") { view: EmojiSheetContentView, size: Double? ->
-                    view.updateEmojiSize(size?.toFloat() ?: 32f)
+                    view.updateEmojiSize(size?.toFloat() ?: PickerInputs.emojiSize())
                 }
                 Prop("recentLimit") { view: EmojiSheetContentView, limit: Int? ->
-                    view.updateRecentLimit(limit ?: 30)
+                    view.updateRecentLimit(limit ?: PickerInputs.recentLimit())
                 }
                 Prop("showSearch") { view: EmojiSheetContentView, show: Boolean? ->
                     view.updateShowSearch(show ?: true)
@@ -177,14 +177,14 @@ class EmojiSheetModule : Module() {
         // Parse new options
         @Suppress("UNCHECKED_CAST")
         val snapPoints = (options["snapPoints"] as? List<*>)?.mapNotNull { (it as? Number)?.toDouble() } ?: listOf(0.5, 1.0)
-        val columns = (options["columns"] as? Number)?.toInt() ?: 7
-        val emojiSize = (options["emojiSize"] as? Number)?.toFloat() ?: 32f
+        val columns = (options["columns"] as? Number)?.toInt() ?: PickerInputs.columns()
+        val emojiSize = (options["emojiSize"] as? Number)?.toFloat() ?: PickerInputs.emojiSize()
         val showSearch = options["showSearch"] as? Boolean ?: true
         val showRecents = options["showRecents"] as? Boolean ?: true
         val enableSkinTones = options["enableSkinTones"] as? Boolean ?: true
         val enableHaptics = options["enableHaptics"] as? Boolean ?: true
         val enableAnimations = options["enableAnimations"] as? Boolean ?: false
-        val recentLimit = (options["recentLimit"] as? Number)?.toInt() ?: 30
+        val recentLimit = (options["recentLimit"] as? Number)?.toInt() ?: PickerInputs.recentLimit()
         val gestureEnabled = options["gestureEnabled"] as? Boolean ?: true
         val backdropOpacity = (options["backdropOpacity"] as? Number)?.toFloat() ?: if (isDark) 0.4f else 0.22f
         val categoryBarPosition = options["categoryBarPosition"] as? String ?: "top"
@@ -343,6 +343,12 @@ class EmojiSheetModule : Module() {
         var keyboardHeight = 0
         var hidingKeyboardForDrag = false
 
+        fun updateGestureState(state: Int) {
+            // Docking the keyboard can move just the expanded stop.
+            val equalStops = fullHeightOnly || (halfExpandedRatio == expandedRatio && keyboardHeight == 0)
+            pickerView.sheetGestureState = pickerView.sheetGestureState.onMaterialState(state, equalStops)
+        }
+
         fun settleAt(state: Int) {
             val behavior = bottomSheet.behavior
             if (currentPresentation?.dialog !== bottomSheet || isAnimatingClose ||
@@ -379,8 +385,12 @@ class EmojiSheetModule : Module() {
                     dismissKeyboardForDrag()
                 }
             },
-            drag = { distance -> updateSheetDrag(bottomSheet, distance) },
-            release = { distance, velocity -> finishSheetDrag(bottomSheet, distance, velocity) },
+            drag = { distance ->
+                if (isCurrent() && pickerView.sheetGestureState == SheetGestureState.EXPANDED) {
+                    bottomSheetContentView?.translationY = distance
+                }
+            },
+            release = { distance, velocity -> finishSheetDrag(bottomSheet, pickerView, distance, velocity) },
             cancel = { resetSheetDrag(bottomSheet) }
         )
 
@@ -423,6 +433,7 @@ class EmojiSheetModule : Module() {
             keyboardHeight = if (visible) ime else 0
             updateSheetBounds()
             if (visible != wasVisible) {
+                updateGestureState(bottomSheet.behavior.state)
                 pickerView.setKeyboardDockedToSheet(visible)
                 if (!hidingKeyboardForDrag) {
                     settleAt(if (visible) BottomSheetBehavior.STATE_EXPANDED else initialState)
@@ -468,7 +479,7 @@ class EmojiSheetModule : Module() {
         }
         bottomSheet.window?.setDimAmount(backdropOpacity)
 
-        pickerView.setSheetExpanded(initialState == BottomSheetBehavior.STATE_EXPANDED)
+        updateGestureState(initialState)
         bottomSheet.behavior.apply {
             isFitToContents = fullHeightOnly
             if (!fullHeightOnly) this.halfExpandedRatio = halfExpandedRatio
@@ -485,11 +496,7 @@ class EmojiSheetModule : Module() {
                         dismissKeyboardForDrag()
                     }
                     updateSheetBounds()
-                    pickerView.setSheetExpanded(newState == BottomSheetBehavior.STATE_EXPANDED)
-                    pickerView.setSheetExpansionInProgress(
-                        newState == BottomSheetBehavior.STATE_DRAGGING ||
-                            newState == BottomSheetBehavior.STATE_SETTLING
-                    )
+                    updateGestureState(newState)
                 }
 
                 override fun onSlide(bottomSheet: View, slideOffset: Float) = updateSheetBounds()
@@ -530,13 +537,6 @@ class EmojiSheetModule : Module() {
         presentation.dismissPromises.forEach { it.resolve() }
     }
 
-    private fun updateSheetDrag(bottomSheet: BottomSheetDialog, distance: Float) {
-        if (currentPresentation?.dialog !== bottomSheet || isAnimatingClose) return
-        if (bottomSheet.behavior.state == BottomSheetBehavior.STATE_EXPANDED) {
-            bottomSheetContentView?.translationY = distance
-        }
-    }
-
     private fun resetSheetDrag(bottomSheet: BottomSheetDialog) {
         if (currentPresentation?.dialog !== bottomSheet || isAnimatingClose) return
         val sheetView = bottomSheetContentView ?: return
@@ -547,10 +547,15 @@ class EmojiSheetModule : Module() {
             .start()
     }
 
-    private fun finishSheetDrag(bottomSheet: BottomSheetDialog, distance: Float, velocityY: Float) {
+    private fun finishSheetDrag(
+        bottomSheet: BottomSheetDialog,
+        pickerView: EmojiSheetUIView,
+        distance: Float,
+        velocityY: Float
+    ) {
         if (currentPresentation?.dialog !== bottomSheet || isAnimatingClose) return
         val sheetView = bottomSheetContentView ?: return
-        if (bottomSheet.behavior.state != BottomSheetBehavior.STATE_EXPANDED ||
+        if (pickerView.sheetGestureState != SheetGestureState.EXPANDED ||
             (distance < sheetView.height * 0.42f && velocityY < 1400f)
         ) {
             resetSheetDrag(bottomSheet)
@@ -558,6 +563,7 @@ class EmojiSheetModule : Module() {
         }
 
         isAnimatingClose = true
+        pickerView.sheetGestureState = SheetGestureState.CLOSING
         bottomSheet.behavior.isDraggable = false
         sheetView.animate().cancel()
         sheetView.animate()
@@ -580,6 +586,7 @@ class EmojiSheetModule : Module() {
     private fun parseColor(hex: String?): Int? {
         if (hex == null) return null
         val trimmed = hex.trim()
+        if (trimmed.isEmpty()) return null
         // 8-digit hex is #RRGGBBAA (CSS / iOS order). Android's Color.parseColor reads
         // 8-digit as #AARRGGBB, so parse it manually to keep both platforms in sync.
         if (trimmed.startsWith("#") && trimmed.length == 9) {

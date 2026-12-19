@@ -154,7 +154,7 @@ class EmojiCategoryStrip: UIView, UICollectionViewDataSource, UICollectionViewDe
             sfSymbol: sfSymbol,
             isSelected: isSelected,
             theme: currentTheme,
-            label: categoryNames[key] ?? key.replacingOccurrences(of: "_", with: " ").capitalized,
+            label: EmojiLabels.category(key, names: categoryNames),
             isEnabled: !isSearchActive
         )
         return cell
