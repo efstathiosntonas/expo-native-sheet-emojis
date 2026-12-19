@@ -110,10 +110,16 @@ class EmojiSheetUIView: UIView,
     // MARK: - Configurable Properties
 
     var columns: Int = 7 {
-        didSet { gridView.columns = columns }
+        didSet {
+            if !(1...100).contains(columns) { columns = 7 }
+            gridView.columns = columns
+        }
     }
     var emojiSize: CGFloat = 32 {
-        didSet { gridView.emojiSize = emojiSize }
+        didSet {
+            if !emojiSize.isFinite || emojiSize <= 0 { emojiSize = 32 }
+            gridView.emojiSize = emojiSize
+        }
     }
     var showSearch: Bool = true {
         didSet { if showSearch != oldValue { configureLayout() } }
@@ -131,7 +137,10 @@ class EmojiSheetUIView: UIView,
         didSet { gridView.enableAnimations = enableAnimations }
     }
     var recentLimit: Int = 30 {
-        didSet { if recentLimit != oldValue { rebuildLoadedSections() } }
+        didSet {
+            recentLimit = max(0, recentLimit)
+            if recentLimit != oldValue { rebuildLoadedSections() }
+        }
     }
     var categoryBarPosition: String = "top" {
         didSet { if categoryBarPosition != oldValue { configureLayout() } }

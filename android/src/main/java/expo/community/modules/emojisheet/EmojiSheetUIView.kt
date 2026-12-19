@@ -103,7 +103,10 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
 
     // Configurable properties
     var columns: Int = 7
+        // GridLayoutManager allocates an array per span and requires at least one.
+        set(value) { field = if (value in 1..100) value else 7 }
     var emojiSize: Float = 32f
+        set(value) { field = if (value.isFinite() && value > 0) value else 32f }
     var showSearch: Boolean = true
         set(value) {
             field = value
@@ -117,6 +120,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     var enableHaptics: Boolean = true
     var enableAnimations: Boolean = false
     var recentLimit: Int = 30
+        set(value) { field = value.coerceAtLeast(0) }
     var categoryBarPosition: String = "top"
     var layoutDirectionProp: String = "auto"
         set(value) {
