@@ -1,5 +1,34 @@
 # Changelog
 
+## [2.2.0](https://github.com/efstathiosntonas/expo-native-sheet-emojis/compare/v2.1.3...v2.2.0) (2026-12-20)
+
+### Features
+
+* Localize screen reader strings with the new `translations.accessibility` option, and let screen readers read emoji in the system language. Section headers are announced as headings. ([#46](https://github.com/efstathiosntonas/expo-native-sheet-emojis/pull/46))
+* `<EmojiSheetView>` accepts theme objects, and colors such as `'black'`, `'#fff'` and `rgb()` work the same on iOS and Android. ([#42](https://github.com/efstathiosntonas/expo-native-sheet-emojis/pull/42))
+
+### Bug Fixes
+
+* Android: a `categoryNames` map with non-string values no longer crashes; it falls back to the default names like iOS. Embedded pickers no longer rebuild on every re-render. ([#39](https://github.com/efstathiosntonas/expo-native-sheet-emojis/pull/39))
+* Snap points are honored, and swipe, backdrop and Back dismissal work the same on iOS and Android. ([#40](https://github.com/efstathiosntonas/expo-native-sheet-emojis/pull/40))
+* Presenting while a sheet closes, reloading JS with a sheet open, and presenting over an open keyboard now settle correctly. ([#41](https://github.com/efstathiosntonas/expo-native-sheet-emojis/pull/41))
+* Search ranks exact localized keywords above partial matches, and the keyboard search key runs the search. ([#43](https://github.com/efstathiosntonas/expo-native-sheet-emojis/pull/43))
+* iOS loads only the search locales selected in the config plugin. The plugin warns about and skips unknown locale codes. ([#44](https://github.com/efstathiosntonas/expo-native-sheet-emojis/pull/44))
+* Grid rows grow with `emojiSize` and the system font scale, and grid refreshes do less work. ([#45](https://github.com/efstathiosntonas/expo-native-sheet-emojis/pull/45))
+* iOS: pinned section headers span the full grid width, so no strips show at the edges on iOS 26. ([#47](https://github.com/efstathiosntonas/expo-native-sheet-emojis/pull/47))
+* Android: the skin tone picker shows emoji at full color. ([#51](https://github.com/efstathiosntonas/expo-native-sheet-emojis/pull/51))
+
+### Refactoring
+
+* Every option default is read from one place per platform. ([#48](https://github.com/efstathiosntonas/expo-native-sheet-emojis/pull/48), [#49](https://github.com/efstathiosntonas/expo-native-sheet-emojis/pull/49))
+
+### Chores
+
+* Removed code comments from the module source. The TypeScript types no longer include JSDoc; the README documents every option. Test commands are now in CONTRIBUTING.md. ([#50](https://github.com/efstathiosntonas/expo-native-sheet-emojis/pull/50))
+* Upgraded Yarn to 4.19.0.
+
+Run `npx expo prebuild` and rebuild your native app to pick up the iOS and Android fixes and the new locale packaging.
+
 ## [2.1.3](https://github.com/efstathiosntonas/expo-native-sheet-emojis/compare/v2.1.2...v2.1.3) (2026-12-19)
 
 ### Bug Fixes
