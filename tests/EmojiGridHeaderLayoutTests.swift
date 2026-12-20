@@ -6,7 +6,8 @@ import UIKit
 //   -Fsystem "$support/System/Library/Frameworks" -I "$support/usr/include" -L "$support/usr/lib" \
 //   ios/EmojiGridView.swift ios/EmojiGridMetrics.swift ios/EmojiSheetTheme.swift ios/EmojiLabels.swift \
 //   ios/EmojiRecents.swift ios/EmojiSkinTonePreferences.swift ios/EmojiSkinTonePicker.swift \
-//   ios/SkinTonePopoverRules.swift ios/EmojiSheetGestures.swift tests/EmojiGridHeaderLayoutTests.swift \
+//   ios/SkinTonePopoverRules.swift ios/EmojiSheetGestures.swift ios/PickerInputs.swift \
+//   tests/EmojiGridHeaderLayoutTests.swift \
 //   -o EmojiGridHeaderLayoutTests
 // ./EmojiGridHeaderLayoutTests
 struct EmojiItem: Sendable {

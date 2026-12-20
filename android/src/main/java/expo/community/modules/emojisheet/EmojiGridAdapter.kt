@@ -25,11 +25,11 @@ class EmojiGridAdapter(
         const val VIEW_TYPE_EMOJI = 1
     }
 
-    var spanCount: Int = 7
-    private var emojiTextSize: Float = 32f
-    private var enableSkinTones: Boolean = true
-    private var enableHaptics: Boolean = true
-    private var enableAnimations: Boolean = false
+    var spanCount: Int = PickerInputs.columns()
+    private var emojiTextSize: Float = PickerInputs.emojiSize()
+    private var enableSkinTones: Boolean = PickerInputs.enableSkinTones()
+    private var enableHaptics: Boolean = PickerInputs.enableHaptics()
+    private var enableAnimations: Boolean = PickerInputs.enableAnimations()
 
     fun configureCells(size: Float, skinTones: Boolean, haptics: Boolean, animations: Boolean) {
         // Tap animations read the flag at click time. The other options also affect bound views.

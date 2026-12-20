@@ -18,7 +18,7 @@ import androidx.appcompat.widget.AppCompatTextView
 class EmojiSkinTonePicker(
     private val context: Context,
     private val theme: EmojiSheetTheme,
-    private val enableHaptics: Boolean = true,
+    private val enableHaptics: Boolean = PickerInputs.enableHaptics(),
     private val accessibilityStrings: Map<String, *>? = null,
     private val onToneSelected: (emoji: String) -> Unit
 ) {
