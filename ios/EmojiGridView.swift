@@ -130,6 +130,9 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
         )
         header.pinToVisibleBounds = true
         section.boundarySupplementaryItems = [header]
+        if SectionHeaderView.spansFullWidth, #available(iOS 16.0, *) {
+            section.supplementaryContentInsetsReference = .none
+        }
 
         return UICollectionViewCompositionalLayout { _, _ in section }
     }
@@ -615,6 +618,13 @@ private class EmojiCell: UICollectionViewCell {
 // MARK: - Section Header
 
 private class SectionHeaderView: UICollectionReusableView {
+    static var spansFullWidth: Bool {
+        if #available(iOS 16.0, *) {
+            return true
+        }
+        return false
+    }
+
     private let titleLabel = UILabel()
 
     override init(frame: CGRect) {
@@ -623,9 +633,10 @@ private class SectionHeaderView: UICollectionReusableView {
         titleLabel.font = .systemFont(ofSize: 14, weight: .bold)
         titleLabel.textAlignment = .natural
         addSubview(titleLabel)
+        let inset = EmojiGridMetrics.headerTitleInset(fullWidthHeader: Self.spansFullWidth)
         NSLayoutConstraint.activate([
-            titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
-            titleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
+            titleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset),
             titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
     }
