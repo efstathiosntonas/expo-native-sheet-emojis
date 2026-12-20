@@ -100,6 +100,13 @@ class EmojiSheetUIView: UIView,
     var categoryNames: [String: String]? {
         didSet { if categoryNames != oldValue { rebuildLoadedSections() } }
     }
+    var accessibilityStrings: [String: String] = [:] {
+        didSet {
+            guard accessibilityStrings != oldValue else { return }
+            gridView.accessibilityStrings = accessibilityStrings
+            searchBar.setClearButtonLabel(EmojiLabels.accessibility("clearSearch", strings: accessibilityStrings))
+        }
+    }
     var excludeEmojis: Set<String> = [] {
         didSet {
             // The legacy keycap ID excluded both # and *.

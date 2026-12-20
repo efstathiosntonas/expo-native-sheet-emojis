@@ -237,3 +237,17 @@ test('theme objects reach the native view as a custom theme', async () => {
   assert.equal(view.native().customTheme, undefined);
   await view.unmount();
 });
+
+test('screen reader translations reach the native view as accessibility strings', async () => {
+  const accessibility = { skinToneHint: 'Maintenir pour choisir le teint', clearSearch: undefined };
+  const view = await mount({ translations: { accessibility } });
+  const first = view.native().accessibilityStrings;
+  assert.deepEqual(first, { skinToneHint: 'Maintenir pour choisir le teint' });
+  await view.update('visible', { translations: { accessibility } });
+  assert.equal(view.native().accessibilityStrings, first);
+  await view.update('visible', { translations: { accessibility: { skinToneDark: 'Teint foncé' } } });
+  assert.deepEqual(view.native().accessibilityStrings, { skinToneDark: 'Teint foncé' });
+  await view.update('visible', { translations: {} });
+  assert.equal(view.native().accessibilityStrings, undefined);
+  await view.unmount();
+});

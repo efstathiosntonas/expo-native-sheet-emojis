@@ -49,11 +49,18 @@ class EmojiGridAdapter(
     private var items = mutableListOf<ListItem>()
     private var sectionPositions: List<Int> = emptyList()
     private var tones: Map<String, *> = emptyMap<String, Int>()
+    private var accessibilityStrings: Map<String, *> = emptyMap<String, String>()
+
+    fun updateAccessibilityStrings(strings: Map<String, *>) {
+        if (accessibilityStrings == strings) return
+        accessibilityStrings = strings
+        if (itemCount > 0) notifyItemRangeChanged(0, itemCount, Unit)
+    }
 
     private val skinToneHint = object : AccessibilityDelegateCompat() {
         override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
             super.onInitializeAccessibilityNodeInfo(host, info)
-            info.hintText = "Hold to select skin tone"
+            info.hintText = EmojiLabels.accessibility("skinToneHint", accessibilityStrings)
         }
     }
 
@@ -150,6 +157,7 @@ class EmojiGridAdapter(
                         RecyclerView.LayoutParams.WRAP_CONTENT
                     )
                 }
+                ViewCompat.setAccessibilityHeading(tv, true)
                 HeaderVH(tv)
             }
             else -> {
@@ -207,8 +215,9 @@ class EmojiGridAdapter(
                 h.container.animate().cancel()
                 h.container.scaleX = 1f
                 h.container.scaleY = 1f
-                h.textView.text = displayEmoji(item.entry)
-                h.container.contentDescription = item.entry.name
+                val emoji = displayEmoji(item.entry)
+                h.textView.text = emoji
+                h.container.contentDescription = emoji
                 h.container.isHapticFeedbackEnabled = enableHaptics
                 h.textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, emojiTextSize)
                 val cellHeight = EmojiGridMetrics.emojiCellPx(emojiTextSize, h.container.resources.displayMetrics)

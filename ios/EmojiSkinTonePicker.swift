@@ -12,13 +12,22 @@ class EmojiSkinTonePicker: UIView {
     static let contentWidth: CGFloat = 6 * 48 + 16
     var onEmojiSelected: ((_ emoji: String, _ modifier: String?) -> Void)?
     var enableHaptics: Bool = true
+    var onAccessibilityEscape: (() -> Void)?
 
     private let item: EmojiItem
+    private let accessibilityStrings: [String: String]
     private var buttons: [UIButton] = []
+    private var selectedIndex = 0
 
-    init(item: EmojiItem, theme: EmojiSheetTheme) {
+    var selectedButton: UIButton? {
+        buttons.indices.contains(selectedIndex) ? buttons[selectedIndex] : nil
+    }
+
+    init(item: EmojiItem, theme: EmojiSheetTheme, accessibilityStrings: [String: String] = [:]) {
         self.item = item
+        self.accessibilityStrings = accessibilityStrings
         super.init(frame: .zero)
+        accessibilityViewIsModal = true
         setupViews(theme: theme)
     }
 
@@ -73,24 +82,12 @@ class EmojiSkinTonePicker: UIView {
             buttons.append(button)
         }
 
-        // Highlight saved selection
-        if let savedTone = EmojiSkinTonePreferences.shared.tone(for: item.id),
-           let savedIndex = EmojiItem.skinToneModifiers.firstIndex(of: savedTone)
-        {
-            highlightButton(at: savedIndex + 1, theme: theme)
-        } else {
-            highlightButton(at: 0, theme: theme)
-        }
+        selectedIndex = SkinTonePopoverRules.selectedIndex(
+            savedTone: EmojiSkinTonePreferences.shared.tone(for: item.id),
+            modifiers: EmojiItem.skinToneModifiers
+        )
+        highlightButton(at: selectedIndex, theme: theme)
     }
-
-    private static let skinToneLabels: [String] = [
-        "Default skin tone",
-        "Light skin tone",
-        "Medium-light skin tone",
-        "Medium skin tone",
-        "Medium-dark skin tone",
-        "Dark skin tone",
-    ]
 
     private func createButton(emoji: String, tag: Int) -> UIButton {
         let button = UIButton(type: .system)
@@ -99,13 +96,20 @@ class EmojiSkinTonePicker: UIView {
         button.tag = tag
         button.addTarget(self, action: #selector(buttonTapped(_:)), for: .touchUpInside)
         button.layer.cornerRadius = 10
-        button.accessibilityLabel = Self.skinToneLabels[tag]
+        button.accessibilityLabel = EmojiLabels.accessibility(EmojiLabels.skinToneKeys[tag], strings: accessibilityStrings)
         return button
     }
 
     private func highlightButton(at index: Int, theme: EmojiSheetTheme) {
         guard index < buttons.count else { return }
         buttons[index].backgroundColor = theme.accentColor.withAlphaComponent(0.25)
+        buttons[index].accessibilityTraits.insert(.selected)
+    }
+
+    override func accessibilityPerformEscape() -> Bool {
+        guard let onAccessibilityEscape else { return false }
+        onAccessibilityEscape()
+        return true
     }
 
     @objc private func buttonTapped(_ sender: UIButton) {

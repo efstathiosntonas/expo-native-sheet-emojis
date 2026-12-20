@@ -1,5 +1,9 @@
 import { processColor } from 'react-native';
-import type { EmojiSheetTheme, EmojiSheetTranslations } from './EmojiSheetModule.types';
+import type {
+  EmojiSheetAccessibilityTranslations,
+  EmojiSheetTheme,
+  EmojiSheetTranslations,
+} from './EmojiSheetModule.types';
 
 export type NativeCustomTheme = Record<string, string | number>;
 
@@ -12,6 +16,7 @@ export type NativeTranslations = {
   searchPlaceholder?: string;
   noResultsText?: string;
   categoryNames?: EmojiSheetTranslations['categoryNames'];
+  accessibilityStrings?: EmojiSheetAccessibilityTranslations;
 };
 
 export function nativeColor(value: unknown): string | undefined {
@@ -38,8 +43,20 @@ export function nativeTheme(theme: EmojiSheetTheme | string | undefined): Native
   return { theme: 'custom', customTheme };
 }
 
+export function nativeAccessibilityStrings(
+  values: EmojiSheetAccessibilityTranslations | undefined
+): EmojiSheetAccessibilityTranslations | undefined {
+  if (!values) return undefined;
+  return Object.fromEntries(
+    Object.entries(values).filter(
+      (entry): entry is [string, string] => typeof entry[1] === 'string'
+    )
+  );
+}
+
 export function nativeTranslations(
-  translations: EmojiSheetTranslations | undefined
+  translations: EmojiSheetTranslations | undefined,
+  accessibilityStrings = nativeAccessibilityStrings(translations?.accessibility)
 ): NativeTranslations {
   const native: NativeTranslations = {};
   if (!translations) return native;
@@ -47,5 +64,6 @@ export function nativeTranslations(
     native.searchPlaceholder = translations.searchPlaceholder;
   if (translations.noResultsText != null) native.noResultsText = translations.noResultsText;
   if (translations.categoryNames) native.categoryNames = translations.categoryNames;
+  if (accessibilityStrings) native.accessibilityStrings = accessibilityStrings;
   return native;
 }

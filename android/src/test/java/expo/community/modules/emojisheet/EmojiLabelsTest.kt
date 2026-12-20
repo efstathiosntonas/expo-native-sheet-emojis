@@ -24,4 +24,46 @@ class EmojiLabelsTest {
         assertNull(EmojiLabels.searchHintFallback("Rechercher"))
         assertNull(EmojiLabels.searchHintFallback(EmojiLabels.DEFAULT_SEARCH_HINT))
     }
+
+    @Test
+    fun screenReaderStringsDefaultToEnglish() {
+        assertEquals("Dismiss emoji sheet", EmojiLabels.accessibility("dismissSheet", null))
+        assertEquals("Double tap to dismiss.", EmojiLabels.accessibility("dismissSheetHint", emptyMap<String, String>()))
+        assertEquals("Hold to select skin tone", EmojiLabels.accessibility("skinToneHint", null))
+        assertEquals("Clear search", EmojiLabels.accessibility("clearSearch", null))
+        assertEquals(
+            listOf(
+                "Default skin tone",
+                "Light skin tone",
+                "Medium-light skin tone",
+                "Medium skin tone",
+                "Medium-dark skin tone",
+                "Dark skin tone"
+            ),
+            EmojiLabels.SKIN_TONE_KEYS.map { EmojiLabels.accessibility(it, null) }
+        )
+        assertEquals(6, EmojiLabels.SKIN_TONE_KEYS.toSet().size)
+    }
+
+    @Test
+    fun translatedScreenReaderStringsOverrideOnlyTheirKeys() {
+        val french = mapOf(
+            "dismissSheet" to "Fermer le sélecteur",
+            "skinToneHint" to "Maintenir pour choisir le teint",
+            "skinToneDark" to "Teint foncé"
+        )
+        assertEquals("Fermer le sélecteur", EmojiLabels.accessibility("dismissSheet", french))
+        assertEquals("Maintenir pour choisir le teint", EmojiLabels.accessibility("skinToneHint", french))
+        assertEquals("Teint foncé", EmojiLabels.accessibility("skinToneDark", french))
+        assertEquals("Clear search", EmojiLabels.accessibility("clearSearch", french))
+    }
+
+    @Test
+    fun blankOrMalformedScreenReaderStringsFallBack() {
+        for (blank in listOf("", " \n\t", "\u00a0")) {
+            assertEquals("Clear search", EmojiLabels.accessibility("clearSearch", mapOf("clearSearch" to blank)))
+        }
+        assertEquals("Clear search", EmojiLabels.accessibility("clearSearch", mapOf("clearSearch" to null)))
+        assertEquals("Clear search", EmojiLabels.accessibility("clearSearch", mapOf("clearSearch" to 3)))
+    }
 }

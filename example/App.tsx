@@ -16,8 +16,22 @@ import {
   EmojiSheetView,
   lightTheme,
   darkTheme,
+  type EmojiSheetAccessibilityTranslations,
   type EmojiSheetPresentOptions,
 } from 'expo-native-sheet-emojis';
+
+const frenchAccessibility: EmojiSheetAccessibilityTranslations = {
+  dismissSheet: 'Fermer le sélecteur d’emoji',
+  dismissSheetHint: 'Touchez deux fois pour fermer.',
+  skinToneHint: 'Maintenez pour choisir le teint',
+  clearSearch: 'Effacer la recherche',
+  skinToneDefault: 'Teint par défaut',
+  skinToneLight: 'Teint clair',
+  skinToneMediumLight: 'Teint moyennement clair',
+  skinToneMedium: 'Teint moyen',
+  skinToneMediumDark: 'Teint moyennement foncé',
+  skinToneDark: 'Teint foncé',
+};
 
 export default function App() {
   return (
@@ -60,6 +74,8 @@ function EmojiSheetExample() {
   const [themeSource, setThemeSource] = useState<'name' | 'object'>('object');
   const [appScheme, setAppScheme] = useState<'unspecified' | 'light' | 'dark'>('unspecified');
   const [largeGrid, setLargeGrid] = useState(false);
+  const [frenchA11y, setFrenchA11y] = useState(false);
+  const accessibility = frenchA11y ? frenchAccessibility : undefined;
 
   const effectiveDark = themeMode === 'system' ? systemScheme === 'dark' : themeMode === 'dark';
   const theme =
@@ -122,6 +138,7 @@ function EmojiSheetExample() {
       translations: {
         searchPlaceholder: 'Find an emoji...',
         noResultsText: 'Nothing found',
+        accessibility,
       },
       snapPoints: [0.5, 1.0],
       categoryBarPosition: 'top',
@@ -329,6 +346,15 @@ function EmojiSheetExample() {
         </View>
 
         <TouchableOpacity
+          style={[styles.button, { backgroundColor: effectiveDark ? '#333' : '#DDD' }]}
+          onPress={() => setFrenchA11y(!frenchA11y)}
+        >
+          <Text style={[styles.buttonText, { color: textColor }]}>
+            Screen Reader Strings: {frenchA11y ? 'French' : 'Default'}
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
           style={[styles.button, { backgroundColor: '#D4A03C' }]}
           onPress={() => EmojiSheetModule.clearRecents()}
         >
@@ -424,7 +450,10 @@ function EmojiSheetExample() {
               emojiSize={largeGrid ? 48 : 32}
               recentLimit={embeddedRecentLimit ?? (largeGrid ? 5 : undefined)}
               excludeEmojis={largeGrid ? ['keycap', 'grinning_face'] : ['keycap']}
-              translations={largeGrid ? { categoryNames: { smileys_emotion: 'Smiles' } } : undefined}
+              translations={{
+                categoryNames: largeGrid ? { smileys_emotion: 'Smiles' } : undefined,
+                accessibility,
+              }}
               onEmojiSelected={(emoji) => setSelectedEmoji(emoji)}
               onOpen={() => log('embedded: open')}
               onDismiss={() => log('embedded: dismiss')}

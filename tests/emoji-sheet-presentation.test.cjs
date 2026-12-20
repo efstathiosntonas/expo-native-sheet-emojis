@@ -71,6 +71,35 @@ test('empty translations override the native defaults', async () => {
   await sheet.present({ translations: { searchPlaceholder: '', noResultsText: '' } });
 });
 
+test('screen reader translations reach native as string-only accessibility strings', async () => {
+  const { sheet, native } = setup();
+  const received = [];
+  native.present = async (options) => {
+    received.push(options);
+    return { cancelled: true };
+  };
+  await sheet.present({
+    translations: {
+      accessibility: {
+        dismissSheet: 'Fermer le sélecteur',
+        dismissSheetHint: '',
+        skinToneHint: 'Maintenir pour choisir le teint',
+        clearSearch: undefined,
+        skinToneDark: 'Teint foncé',
+      },
+    },
+  });
+  await sheet.present({ translations: { searchPlaceholder: 'Rechercher' } });
+  assert.deepEqual(received[0].accessibilityStrings, {
+    dismissSheet: 'Fermer le sélecteur',
+    dismissSheetHint: '',
+    skinToneHint: 'Maintenir pour choisir le teint',
+    skinToneDark: 'Teint foncé',
+  });
+  assert.equal('accessibility' in received[0], false);
+  assert.equal('accessibilityStrings' in received[1], false);
+});
+
 test('overlapping requests and late open events only notify the owning presentation', async () => {
   const { sheet, calls, events, open } = setup();
   const opened = [];

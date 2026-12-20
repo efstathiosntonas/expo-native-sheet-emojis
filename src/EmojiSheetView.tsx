@@ -1,7 +1,7 @@
 import { type NativeModule, requireNativeModule, requireNativeView } from 'expo';
 import * as React from 'react';
 import type { EmojiSheetNativeViewProps, EmojiSheetViewProps } from './EmojiSheetModule.types';
-import { nativeTheme, nativeTranslations } from './nativeOptions';
+import { nativeAccessibilityStrings, nativeTheme, nativeTranslations } from './nativeOptions';
 
 const NativeView: React.ComponentType<EmojiSheetNativeViewProps> = requireNativeView('EmojiSheet');
 
@@ -37,6 +37,11 @@ export default function EmojiSheetView({
   const attachment = React.useRef<Attachment | null>(null);
   const latestDismiss = React.useRef(onDismiss);
   const mounted = React.useRef(false);
+  const accessibility = translations?.accessibility;
+  const accessibilityStrings = React.useMemo(
+    () => nativeAccessibilityStrings(accessibility),
+    [accessibility]
+  );
 
   React.useInsertionEffect(() => {
     latestDismiss.current = onDismiss;
@@ -67,7 +72,7 @@ export default function EmojiSheetView({
     <NativeView
       {...rest}
       {...nativeTheme(theme)}
-      {...nativeTranslations(translations)}
+      {...nativeTranslations(translations, accessibilityStrings)}
       layoutDirection={layoutDirection}
       categoryBarPosition={categoryBarPosition}
       columns={columns}

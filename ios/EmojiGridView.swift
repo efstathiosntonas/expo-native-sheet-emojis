@@ -36,6 +36,13 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
     }
     var enableHaptics: Bool = true
     var enableAnimations: Bool = false
+    var accessibilityStrings: [String: String] = [:] {
+        didSet {
+            guard accessibilityStrings != oldValue else { return }
+            dismissSkinTonePicker()
+            collectionView.reloadData()
+        }
+    }
 
     private lazy var selectionFeedback = UISelectionFeedbackGenerator()
     private lazy var impactFeedbackMedium = UIImpactFeedbackGenerator(style: .medium)
@@ -251,6 +258,7 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
 
     func scrollToSection(_ index: Int) {
         guard index < sections.count, !sections[index].data.isEmpty else { return }
+        dismissSkinTonePicker()
         let indexPath = IndexPath(item: 0, section: index)
         if let itemAttributes = collectionView.layoutAttributesForItem(at: indexPath) {
             let target = EmojiGridMetrics.sectionOffset(
@@ -267,6 +275,7 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
     }
 
     func scrollToTop() {
+        dismissSkinTonePicker()
         isScrollingProgrammatically = false
         let topOffset = CGPoint(x: 0, y: -collectionView.adjustedContentInset.top)
         collectionView.setContentOffset(topOffset, animated: false)
@@ -309,12 +318,15 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
     private func configure(_ cell: EmojiCell, at indexPath: IndexPath) {
         let item = sections[indexPath.section].data[indexPath.item]
 
-        cell.configure(emoji: displayEmoji(for: item), fontSize: emojiSize)
+        let emoji = displayEmoji(for: item)
+        cell.configure(emoji: emoji, fontSize: emojiSize)
         cell.toneRevision = toneRevision
         cell.isAccessibilityElement = true
-        cell.accessibilityLabel = item.name
+        cell.accessibilityLabel = emoji
         cell.accessibilityTraits = .button
-        cell.accessibilityHint = (enableSkinTones && item.toneEnabled) ? "Hold to select skin tone" : nil
+        cell.accessibilityHint = (enableSkinTones && item.toneEnabled)
+            ? EmojiLabels.accessibility("skinToneHint", strings: accessibilityStrings)
+            : nil
 
         // Add long press for tone-enabled emojis
         if enableSkinTones && item.toneEnabled {
@@ -342,6 +354,7 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
         header.configure(title: displayName, theme: currentTheme, textAlignment: headerTextAlignment)
         header.isAccessibilityElement = true
         header.accessibilityLabel = EmojiLabels.category(title, names: categoryNames)
+        header.accessibilityTraits = .header
         return header
     }
 
@@ -372,7 +385,12 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        dismissSkinTonePicker()
+        if SkinTonePopoverRules.dismissesOnScroll(
+            voiceOverRunning: UIAccessibility.isVoiceOverRunning,
+            userScrolling: scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating
+        ) {
+            dismissSkinTonePicker()
+        }
 
         if scrollView.isDragging, let sheetGestureDelegate {
             handleSheetDrag(scrollView, delegate: sheetGestureDelegate)
@@ -457,8 +475,14 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
             impactFeedbackMedium.impactOccurred()
         }
 
-        let picker = EmojiSkinTonePicker(item: item, theme: currentTheme)
+        let picker = EmojiSkinTonePicker(item: item, theme: currentTheme, accessibilityStrings: accessibilityStrings)
         picker.enableHaptics = enableHaptics
+        picker.onAccessibilityEscape = { [weak self, weak picker] in
+            guard let self, let picker, self.skinTonePicker === picker else { return }
+            let anchor = self.collectionView.cellForItem(at: indexPath)
+            self.dismissSkinTonePicker()
+            UIAccessibility.post(notification: .layoutChanged, argument: anchor)
+        }
         picker.onEmojiSelected = { [weak self, weak picker] emoji, modifier in
             guard let self, let picker, self.skinTonePicker === picker, self.enableSkinTones,
                   self.sections.indices.contains(indexPath.section),
@@ -490,9 +514,12 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
 
         picker.alpha = 0
         picker.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
-        UIView.animate(withDuration: 0.2, delay: 0, options: .curveEaseOut) {
+        UIView.animate(withDuration: 0.2, delay: 0, options: .curveEaseOut, animations: {
             picker.alpha = 1
             picker.transform = .identity
+        }) { [weak self, weak picker] _ in
+            guard let self, let picker, self.skinTonePicker === picker else { return }
+            UIAccessibility.post(notification: .layoutChanged, argument: picker.selectedButton ?? picker)
         }
     }
 
@@ -500,7 +527,10 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
         guard let picker = skinTonePicker else { return }
         skinTonePicker = nil
         picker.onEmojiSelected = nil
+        picker.onAccessibilityEscape = nil
         picker.isUserInteractionEnabled = false
+        picker.accessibilityViewIsModal = false
+        picker.accessibilityElementsHidden = true
         UIView.animate(withDuration: 0.15, animations: {
             picker.alpha = 0
             picker.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)

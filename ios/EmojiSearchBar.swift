@@ -56,7 +56,7 @@ class EmojiSearchBar: UIView, UITextFieldDelegate {
         clearButton.setImage(UIImage(systemName: "xmark.circle.fill", withConfiguration: config), for: .normal)
         clearButton.tintColor = .gray
         clearButton.isHidden = true
-        clearButton.accessibilityLabel = "Clear search"
+        clearButton.accessibilityLabel = EmojiLabels.accessibility("clearSearch", strings: [:])
         clearButton.addTarget(self, action: #selector(clearTapped), for: .touchUpInside)
         containerView.addSubview(clearButton)
 
@@ -146,6 +146,10 @@ class EmojiSearchBar: UIView, UITextFieldDelegate {
 
     func textFieldDidEndEditing(_ textField: UITextField) {
         delegate?.searchBarDidEndEditing(self)
+    }
+
+    func setClearButtonLabel(_ label: String) {
+        clearButton.accessibilityLabel = label
     }
 
     func setPlaceholder(_ text: String) {

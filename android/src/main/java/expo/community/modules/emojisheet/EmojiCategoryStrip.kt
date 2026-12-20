@@ -144,6 +144,7 @@ class EmojiCategoryStrip(
             holder.bg.setColor(if (isSelected) currentTheme.categoryActiveBackgroundColor else 0x00000000)
 
             holder.container.contentDescription = EmojiLabels.category(header.categoryKey, header.title)
+            holder.container.isSelected = isSelected
 
             holder.container.setOnClickListener {
                 val pos = holder.bindingAdapterPosition

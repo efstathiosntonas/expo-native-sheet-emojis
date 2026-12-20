@@ -19,6 +19,7 @@ class EmojiSkinTonePicker(
     private val context: Context,
     private val theme: EmojiSheetTheme,
     private val enableHaptics: Boolean = true,
+    private val accessibilityStrings: Map<String, *>? = null,
     private val onToneSelected: (emoji: String) -> Unit
 ) {
     companion object {
@@ -59,15 +60,6 @@ class EmojiSkinTonePicker(
             variants.add(item.applyingSkinTone(tone) to tone)
         }
 
-        val skinToneLabels = listOf(
-            "Default skin tone",
-            "Light skin tone",
-            "Medium-light skin tone",
-            "Medium skin tone",
-            "Medium-dark skin tone",
-            "Dark skin tone"
-        )
-
         for ((index, pair) in variants.withIndex()) {
             val (variantEmoji, _) = pair
             val tv = AppCompatTextView(context).apply {
@@ -75,7 +67,7 @@ class EmojiSkinTonePicker(
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, EmojiGridMetrics.TONE_GLYPH_SP)
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(cellSize, cellSize)
-                contentDescription = skinToneLabels[index]
+                contentDescription = EmojiLabels.accessibility(EmojiLabels.SKIN_TONE_KEYS[index], accessibilityStrings)
             }
             container.addView(tv)
         }
