@@ -1,6 +1,5 @@
 package expo.community.modules.emojisheet
 
-import android.graphics.Color
 import android.graphics.Typeface
 import android.util.TypedValue
 import android.view.Gravity
@@ -223,8 +222,7 @@ class EmojiGridAdapter(
                         h.container.layoutParams = params
                     }
                 }
-                h.textView.setTextColor(Color.BLACK)
-                h.textView.alpha = 1.0f
+                EmojiGlyph.applyOpaqueStyle(h.textView)
                 val toneEnabled = item.entry.toneEnabled && enableSkinTones
                 h.container.isLongClickable = toneEnabled
                 ViewCompat.setAccessibilityDelegate(h.container, if (toneEnabled) skinToneHint else null)
