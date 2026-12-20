@@ -370,7 +370,7 @@ All theme fields with their purpose:
 | enableSkinTones | `boolean` | `true` | Enable skin tone long-press |
 | enableHaptics | `boolean` | `true` | Haptic feedback on tap, long-press, and skin tone select |
 | enableAnimations | `boolean` | `false` | Scale animation on emoji tap (mainly useful for embedded `EmojiSheetView`) |
-| gestureEnabled | `boolean` | `true` | Allow swipe-to-dismiss gesture |
+| gestureEnabled | `boolean` | `true` | Allow swipe-down and backdrop-tap dismissal. When `false`, swiping up still expands the sheet, and the drag handle button, Android Back, the iOS VoiceOver escape gesture, emoji selection and `dismiss()` still close it |
 | backdropOpacity | `number` | `0.22` | Opacity of the backdrop behind the sheet |
 | excludeEmojis | `string[]` | `[]` | Emoji IDs to hide from the picker |
 | onOpen | `() => void` | -- | Called when the sheet becomes visible |
@@ -428,7 +428,7 @@ await EmojiSheetModule.present({
 | enableHaptics | `boolean` | `true` | Haptic feedback on interactions |
 | enableAnimations | `boolean` | `false` | Scale animation on emoji tap (mainly useful for embedded `EmojiSheetView`) |
 | excludeEmojis | `string[]` | `[]` | Emoji IDs to exclude |
-| gestureEnabled | `boolean` | `true` | Swipe to dismiss |
+| gestureEnabled | `boolean` | `true` | Swipe-down and backdrop-tap dismissal |
 | backdropOpacity | `number` | `0.22` | Backdrop opacity |
 
 ## Companion: expo-native-emojis-popup

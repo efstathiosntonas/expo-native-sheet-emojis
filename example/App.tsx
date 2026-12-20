@@ -8,7 +8,13 @@ import {
   useColorScheme,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { EmojiSheetModule, EmojiSheetView, lightTheme, darkTheme } from 'expo-native-sheet-emojis';
+import {
+  EmojiSheetModule,
+  EmojiSheetView,
+  lightTheme,
+  darkTheme,
+  type EmojiSheetPresentOptions,
+} from 'expo-native-sheet-emojis';
 
 export default function App() {
   return (
@@ -77,6 +83,16 @@ function EmojiSheetExample() {
     }
   };
 
+  const presentWithSheetOptions = async (
+    options: Pick<EmojiSheetPresentOptions, 'snapPoints' | 'gestureEnabled'>
+  ) => {
+    const result = await EmojiSheetModule.present({ theme, layoutDirection, ...options });
+
+    if (!result.cancelled) {
+      setSelectedEmoji(result.emoji);
+    }
+  };
+
   const cycleEmbeddedRecentLimit = () => {
     setEmbeddedRecentLimit((prev) => {
       if (prev === undefined) return -1;
@@ -136,6 +152,20 @@ function EmojiSheetExample() {
           onPress={handlePresentUntypedCategoryNames}
         >
           <Text style={styles.buttonText}>Present (Untyped Category Names)</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.button, { backgroundColor: '#5C6BC0' }]}
+          onPress={() => presentWithSheetOptions({ snapPoints: [0.25, 1.0] })}
+        >
+          <Text style={styles.buttonText}>Present Quarter Height</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.button, { backgroundColor: '#5C6BC0' }]}
+          onPress={() => presentWithSheetOptions({ gestureEnabled: false })}
+        >
+          <Text style={styles.buttonText}>Present Without Dismiss Gestures</Text>
         </TouchableOpacity>
 
         <TouchableOpacity

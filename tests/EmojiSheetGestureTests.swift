@@ -8,6 +8,36 @@ struct EmojiSheetGestureTests {
         handleTravelUsesVisibleSeparation()
         declinedPullCanReverseAndExpand()
         capturedPullReleasesOrCancelsOnce()
+        detentsHonorSnapPointFractions()
+        gridPullReleaseMatchesAndroidCutoffs()
+    }
+
+    static func detentsHonorSnapPointFractions() {
+        func height(_ detent: EmojiSheetDetent, _ medium: CGFloat, _ large: CGFloat, full: CGFloat, available: CGFloat? = nil)
+            -> CGFloat {
+            detent.visibleHeight(
+                mediumRatio: medium, largeRatio: large, fullHeight: full, availableHeight: available ?? full
+            )
+        }
+
+        precondition(height(.medium, 0.25, 1, full: 785) == 196.25)
+        precondition(height(.large, 0.25, 1, full: 785) == 785)
+        precondition(height(.medium, 0.5, 1, full: 639) == 319.5)
+        precondition(height(.medium, 0.5, 1, full: 385) == 192.5)
+        precondition(height(.large, 0.5, 1, full: 385) == 385)
+        precondition(height(.large, 0.6, 0.4, full: 1000) == 600)
+        precondition(height(.medium, 0.5, 1, full: 800, available: 300) == 300)
+        precondition(height(.large, 0.5, 1, full: 800, available: 300) == 300)
+        precondition(height(.medium, 0.5, 1, full: 800, available: -10) == 0)
+    }
+
+    static func gridPullReleaseMatchesAndroidCutoffs() {
+        precondition(!EmojiGridPullRelease.dismisses(distance: 399, velocity: 1399, sheetHeight: 800))
+        precondition(EmojiGridPullRelease.dismisses(distance: 400, velocity: 0, sheetHeight: 800))
+        precondition(EmojiGridPullRelease.dismisses(distance: 10, velocity: 1400, sheetHeight: 800))
+        precondition(!EmojiGridPullRelease.dismisses(distance: 336, velocity: 0, sheetHeight: 800))
+        precondition(EmojiGridPullRelease.dismisses(distance: 1, velocity: 0, sheetHeight: 0))
+        precondition(!EmojiGridPullRelease.dismisses(distance: 0, velocity: 0, sheetHeight: 0))
     }
 
     static func lockedDismissalStillAllowsExpansion() {

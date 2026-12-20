@@ -7,6 +7,16 @@ enum EmojiSheetDetent {
         gestureEnabled && self == .large
     }
 
+    func visibleHeight(
+        mediumRatio: CGFloat,
+        largeRatio: CGFloat,
+        fullHeight: CGFloat,
+        availableHeight: CGFloat
+    ) -> CGFloat {
+        let ratio = self == .large ? max(mediumRatio, largeRatio) : mediumRatio
+        return max(0, min(availableHeight, fullHeight * ratio))
+    }
+
     // A nil target requests dismissal.
     func target(deltaY: CGFloat, velocityY: CGFloat, separation: CGFloat, gestureEnabled: Bool) -> Self? {
         let belowMedium = self == .large ? deltaY - separation : deltaY
@@ -20,6 +30,15 @@ enum EmojiSheetDetent {
         case .large:
             return deltaY >= threshold || velocityY >= 700 ? .medium : .large
         }
+    }
+}
+
+enum EmojiGridPullRelease {
+    static let distanceRatio: CGFloat = 0.5
+    static let velocity: CGFloat = 1400
+
+    static func dismisses(distance: CGFloat, velocity: CGFloat, sheetHeight: CGFloat) -> Bool {
+        distance >= max(sheetHeight * distanceRatio, 1) || velocity >= Self.velocity
     }
 }
 

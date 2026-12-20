@@ -446,6 +446,12 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         setKeyboardRecyclerBottomPadding(if (overlap > 0) overlap + keyboardResultBottomGapPx else 0)
     }
 
+    fun setSheetBottomLift(lift: Int) {
+        val translation = -lift.toFloat()
+        val pill = bottomPillContainer ?: return
+        if (pill.translationY != translation) pill.translationY = translation
+    }
+
     fun setKeyboardDockedToSheet(visible: Boolean) {
         keyboardVisible = visible
         updateCategoryBarVisibility()
