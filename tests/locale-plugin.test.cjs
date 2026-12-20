@@ -294,3 +294,65 @@ test('Android records a single replaceable selection, including an explicit empt
     assert.deepEqual(entries, [comment, { type: 'property', key, value }]);
   }
 });
+
+test('locale validation is case-sensitive on every file system', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const config = withEmojiSheet({}, { searchLocales: ['DE', 'es', 'de', 'Es'] });
+  assert.deepEqual(
+    warn.mock.calls.map((call) => call.arguments[0]),
+    [
+      '[expo-native-sheet-emojis] Translation file not found for locale: DE',
+      '[expo-native-sheet-emojis] Translation file not found for locale: Es',
+    ]
+  );
+  const key = 'expoNativeSheetEmojis.searchLocales';
+  const gradle = await config.mods.android.gradleProperties({ modRequest, modResults: [] });
+  assert.deepEqual(gradle.modResults, [{ type: 'property', key, value: 'es,de' }]);
+  const plist = await config.mods.ios.infoPlist({ modRequest, modResults: {} });
+  assert.deepEqual(plist.modResults, { ExpoNativeSheetEmojisSearchLocales: ['es', 'de'] });
+  const project = createProject();
+  await config.mods.ios.xcodeproj({ modRequest, modResults: project });
+  assert.deepEqual(
+    resources(project, 'Mobile').map((file) => path.basename(file)),
+    ['es.json', 'de.json']
+  );
+});
+
+test('iOS records the selected locales in Info.plist, replacing an earlier selection', async () => {
+  for (const [props, expected] of [
+    [undefined, []],
+    [{}, []],
+    [{ searchLocales: [] }, []],
+    [{ searchLocales: ['ja', 'fr', 'ja'] }, ['ja', 'fr']],
+  ]) {
+    const config = withEmojiSheet({}, props);
+    const result = await config.mods.ios.infoPlist({
+      modRequest,
+      modResults: { CFBundleName: 'Mobile', ExpoNativeSheetEmojisSearchLocales: ['de'] },
+    });
+    assert.deepEqual(result.modResults, {
+      CFBundleName: 'Mobile',
+      ExpoNativeSheetEmojisSearchLocales: expected,
+    });
+  }
+});
+
+test('iOS clearing a selection never fails when the application target is ambiguous', async () => {
+  const project = createProject();
+  await applyIOS(project, ['fr']);
+  const request = { ...modRequest, projectName: 'Unmatched' };
+  await applyIOS(project, undefined, request);
+  await applyIOS(project, [], request);
+  assert.equal(resources(project, 'Mobile').length, 1);
+  await assert.rejects(applyIOS(project, ['es'], request), /identify the application target/);
+
+  const objects = project.hash.project.objects;
+  const phases = objects.PBXNativeTarget.Mobile.buildPhases;
+  objects.PBXNativeTarget.Mobile.buildPhases = [];
+  await applyIOS(project, []);
+  await assert.rejects(applyIOS(project, ['es']), /has no resources phase/);
+  objects.PBXNativeTarget.Mobile.buildPhases = phases;
+  await applyIOS(project, []);
+  assert.deepEqual(resources(project, 'Mobile'), []);
+  assert.deepEqual(Object.keys(project.pbxFileReferenceSection()), []);
+});

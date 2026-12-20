@@ -102,7 +102,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         }
 
         private fun loadAllKeywords(context: Context): Map<String, List<String>> {
-            val merged = mutableMapOf<String, MutableList<String>>()
+            val merger = EmojiKeywordMerger(EmojiData::normalizeSearchText)
             try {
                 val translationFiles = context.assets.list("translations")?.filter { it.endsWith(".json") } ?: emptyList()
                 for (file in translationFiles) {
@@ -110,19 +110,13 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
                     val obj = org.json.JSONObject(json)
                     for (key in obj.keys()) {
                         val arr = obj.getJSONArray(key)
-                        val keywords = merged.getOrPut(key) { mutableListOf() }
-                        for (i in 0 until arr.length()) {
-                            val normalizedKeyword = EmojiData.normalizeSearchText(arr.getString(i))
-                            if (normalizedKeyword.isNotBlank()) {
-                                keywords.add(normalizedKeyword)
-                            }
-                        }
+                        for (i in 0 until arr.length()) merger.add(key, arr.getString(i))
                     }
                 }
             } catch (e: Exception) {
-                // Fallback or empty
+                android.util.Log.e("EmojiSheet", "Failed to load emoji translations", e)
             }
-            return merged.mapValues { it.value.distinct() }
+            return merger.result()
         }
     }
 

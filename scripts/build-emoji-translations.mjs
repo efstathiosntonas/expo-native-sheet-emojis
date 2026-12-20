@@ -4,14 +4,20 @@
 // npm install --prefix /tmp/emoji-cldr --ignore-scripts cldr-annotations-full@48.0.0 cldr-annotations-derived-full@48.0.0
 // node scripts/build-emoji-translations.mjs /tmp/emoji-cldr/node_modules
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const PACKAGES = process.argv[2] ?? join(ROOT, 'node_modules');
 const TRANSLATIONS_DIR = join(ROOT, 'translations');
 
-const SUPPORTED_LOCALES = [
+export const CLDR_VERSION = '48.0.0';
+export const CLDR_PACKAGES = ['cldr-annotations-full', 'cldr-annotations-derived-full'];
+export const INSTALL_COMMAND =
+  'npm install --prefix /tmp/emoji-cldr --ignore-scripts ' +
+  CLDR_PACKAGES.map(pkg => pkg + '@' + CLDR_VERSION).join(' ');
+export const BUILD_COMMAND = 'node scripts/build-emoji-translations.mjs /tmp/emoji-cldr/node_modules';
+
+export const SUPPORTED_LOCALES = [
   'ca',
   'cs',
   'de',
@@ -40,7 +46,7 @@ function stripSelectors(emoji) {
   return emoji.replace(/[\uFE0E\uFE0F]/g, '');
 }
 
-function loadCatalog() {
+export function loadCatalog() {
   const sections = JSON.parse(readFileSync(join(ROOT, 'ios', 'emojis.json'), 'utf8'));
   const catalog = new Map();
   for (const { data } of sections) {
@@ -55,11 +61,20 @@ function loadCatalog() {
   return catalog;
 }
 
-function readAnnotations(pkg, group, locale) {
-  const file = join(PACKAGES, pkg, group, locale, 'annotations.json');
+function readAnnotations(packages, pkg, group, locale) {
+  const file = join(packages, pkg, group, locale, 'annotations.json');
+  let text;
   try {
-    const data = JSON.parse(readFileSync(file, 'utf8'));
-    const entries = Object.entries(data[group].annotations);
+    text = readFileSync(file, 'utf8');
+  } catch (error) {
+    throw new Error(
+      'Cannot read ' + file + '. Install both CLDR packages with "' + INSTALL_COMMAND +
+        '" and run "' + BUILD_COMMAND + '".',
+      { cause: error }
+    );
+  }
+  try {
+    const entries = Object.entries(JSON.parse(text)[group].annotations);
     if (!entries.length) throw new Error('Empty annotations');
     return entries;
   } catch (error) {
@@ -67,9 +82,9 @@ function readAnnotations(pkg, group, locale) {
   }
 }
 
-function buildLocale(catalog, locale) {
-  const base = readAnnotations('cldr-annotations-full', 'annotations', locale);
-  const derived = readAnnotations('cldr-annotations-derived-full', 'annotationsDerived', locale);
+export function buildLocale(catalog, locale, packages) {
+  const base = readAnnotations(packages, CLDR_PACKAGES[0], 'annotations', locale);
+  const derived = readAnnotations(packages, CLDR_PACKAGES[1], 'annotationsDerived', locale);
   const keywords = new Map();
 
   for (const entries of [base, derived]) {
@@ -96,11 +111,16 @@ function buildLocale(catalog, locale) {
   return Object.fromEntries([...keywords].map(([emoji, terms]) => [emoji, [...terms]]));
 }
 
-const catalog = loadCatalog();
-// Validate every locale before replacing any shipped files.
-const output = SUPPORTED_LOCALES.map(locale => [locale, buildLocale(catalog, locale)]);
-mkdirSync(TRANSLATIONS_DIR, { recursive: true });
-for (const [locale, keywords] of output) {
-  writeFileSync(join(TRANSLATIONS_DIR, locale + '.json'), JSON.stringify(keywords));
-  console.log(locale, Object.keys(keywords).length, 'emoji');
+function main(packages) {
+  const catalog = loadCatalog();
+  const output = SUPPORTED_LOCALES.map(locale => [locale, buildLocale(catalog, locale, packages)]);
+  mkdirSync(TRANSLATIONS_DIR, { recursive: true });
+  for (const [locale, keywords] of output) {
+    writeFileSync(join(TRANSLATIONS_DIR, locale + '.json'), JSON.stringify(keywords));
+    console.log(locale, Object.keys(keywords).length, 'emoji');
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main(process.argv[2] ?? join(ROOT, 'node_modules'));
 }

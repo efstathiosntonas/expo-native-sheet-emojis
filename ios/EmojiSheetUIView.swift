@@ -440,53 +440,13 @@ class EmojiSheetUIView: UIView,
     }
 
     nonisolated private static func loadAllKeywords() -> [String: [String]] {
-        let bundle = Bundle(for: EmojiSheetUIView.self)
-        var merged: [String: [String]] = [:]
-
-        // Translation files are copied into ios/translations/ by the config plugin.
-        // The podspec bundles translations/*.json into the module's resource bundle.
-        // CocoaPods may copy them flat (root level) or preserve the subdirectory.
-        // We check both locations.
-
-        // 1. Check translations/ subdirectory
-        if let translationsURL = bundle.url(forResource: "translations", withExtension: nil) {
-            if let urls = try? FileManager.default.contentsOfDirectory(at: translationsURL, includingPropertiesForKeys: nil)
-                .filter({ $0.pathExtension == "json" }) {
-                for url in urls {
-                    Self.mergeKeywords(from: url, into: &merged)
-                }
-            }
-        }
-
-        // 2. Fallback: check flat bundle root for known locale files
-        if merged.isEmpty {
-            let locales = ["ca", "cs", "de", "el", "en", "es", "fi", "fr", "hi", "hu",
-                           "it", "ja", "ko", "nl", "pl", "pt", "ru", "sv", "tr", "uk", "zh"]
-            for locale in locales {
-                if let url = bundle.url(forResource: locale, withExtension: "json") {
-                    Self.mergeKeywords(from: url, into: &merged)
-                }
-            }
-        }
-
-        return merged.mapValues { Array(Set($0)) }
-    }
-
-    nonisolated private static func mergeKeywords(from url: URL, into merged: inout [String: [String]]) {
-        guard let data = try? Data(contentsOf: url),
-              let dict = try? JSONSerialization.jsonObject(with: data) as? [String: [String]]
-        else { return }
-        for (key, value) in dict {
-            let normalized = EmojiSearch.normalizedKeywords(value)
-            guard !normalized.isEmpty else { continue }
-
-            if var existing = merged[key] {
-                existing.append(contentsOf: normalized)
-                merged[key] = existing
-            } else {
-                merged[key] = normalized
-            }
-        }
+        EmojiTranslations.keywords(
+            from: EmojiTranslations.fileURLs(
+                moduleBundle: Bundle(for: EmojiSheetUIView.self),
+                appBundle: .main
+            ),
+            normalize: EmojiSearch.normalize
+        )
     }
 
     func loadDataAsync() {

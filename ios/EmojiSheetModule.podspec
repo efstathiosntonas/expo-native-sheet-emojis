@@ -12,5 +12,6 @@ Pod::Spec.new do |s|
   s.dependency 'ExpoModulesCore'
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES' }
   s.source_files = "**/*.{h,m,mm,swift,hpp,cpp}"
-  s.resources = ["emojis.json", "translations/*.json"]
+  s.resources = ["emojis.json"]
+  s.resource_bundles = { "EmojiSheetTranslations" => ["translations/*.json"] }
 end
