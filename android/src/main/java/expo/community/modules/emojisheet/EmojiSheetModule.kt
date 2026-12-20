@@ -5,6 +5,8 @@ import android.animation.AnimatorListenerAdapter
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -60,6 +62,14 @@ class EmojiSheetModule : Module() {
             OnCreate {
                 val ctx = appContext.reactContext ?: return@OnCreate
                 EmojiSheetUIView.warmCache(ctx)
+            }
+
+            OnDestroy {
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    tearDownPresentation()
+                } else {
+                    Handler(Looper.getMainLooper()).post { tearDownPresentation() }
+                }
             }
 
             AsyncFunction("present") { options: Map<String, Any>, promise: Promise ->
@@ -138,13 +148,22 @@ class EmojiSheetModule : Module() {
         }
 
     private fun presentSheet(options: Map<String, Any>, promise: Promise) {
-        // Dialog removes its window synchronously but posts the dismiss listener.
-        currentPresentation?.let { previous ->
-            if (previous.dialog.isShowing) {
+        val previous = currentPresentation
+        when (EmojiSheetPresentationGate.decide(
+            hasCurrent = previous != null,
+            isClosing = previous != null &&
+                (previous.result != null || isAnimatingClose || !previous.dialog.isShowing),
+            isAttached = previous != null && previous.lifecycle.currentState != Lifecycle.State.DESTROYED
+        )) {
+            EmojiSheetPresentationGate.Decision.REJECT -> {
                 promise.resolve(cancelledResult())
                 return
             }
-            finishDismissal(previous)
+            EmojiSheetPresentationGate.Decision.REPLACE -> previous?.let {
+                dismissSheet(it.dialog)
+                finishDismissal(it)
+            }
+            EmojiSheetPresentationGate.Decision.PRESENT -> Unit
         }
         val activity = appContext.currentActivity
         val lifecycle = (activity as? LifecycleOwner)?.lifecycle
@@ -202,6 +221,7 @@ class EmojiSheetModule : Module() {
         (options["searchPlaceholder"] as? String)?.let { pickerView.searchPlaceholder = it }
         (options["noResultsText"] as? String)?.let { pickerView.noResultsText = it }
 
+        pickerView.canSelectEmoji = { isCurrent() && !isAnimatingClose }
         pickerView.onEmojiSelected = selection@{ data ->
             if (!isCurrent() || isAnimatingClose) return@selection
             dismissSheet(bottomSheet, Bundle().apply {
@@ -425,7 +445,6 @@ class EmojiSheetModule : Module() {
                 window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
             }
             ViewCompat.requestApplyInsets(container)
-            pickerView.loadDataAsync()
             sendEvent("onSheetOpened", Bundle().apply {
                 if (presentationId != null) putString("presentationId", presentationId)
             })
@@ -462,6 +481,7 @@ class EmojiSheetModule : Module() {
 
         bottomSheet.setOnDismissListener { finishDismissal(presentation) }
         currentPresentation = presentation
+        pickerView.loadDataAsync()
         try {
             bottomSheet.show()
         } catch (error: RuntimeException) {
@@ -476,6 +496,15 @@ class EmojiSheetModule : Module() {
     }
 
     private fun cancelledResult() = Bundle().apply { putBoolean("cancelled", true) }
+
+    private fun tearDownPresentation() {
+        val presentation = currentPresentation ?: return
+        currentPresentation = null
+        bottomSheetContentView = null
+        isAnimatingClose = false
+        presentation.lifecycle.removeObserver(presentation)
+        if (presentation.dialog.isShowing) presentation.dialog.dismiss()
+    }
 
     private fun dismissSheet(dialog: BottomSheetDialog, result: Bundle = cancelledResult()) {
         val presentation = currentPresentation ?: return

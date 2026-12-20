@@ -5,7 +5,20 @@ internal object EmojiRecents {
     private const val TIME_SUFFIX = "_time"
     private const val LEGACY_COUNT_SUFFIX = "_count"
 
+    const val MINIMUM_RETAINED_COUNT = 200
+
     fun timeKey(id: String) = id + TIME_SUFFIX
+
+    fun retainedCount(pickers: Iterable<Pair<Int, Int>>): Int =
+        pickers.fold(MINIMUM_RETAINED_COUNT) { kept, (limit, excluded) ->
+            val total = limit.coerceAtLeast(0).toLong() + excluded.coerceAtLeast(0).toLong()
+            maxOf(kept, total.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+        }
+
+    fun keysToPrune(history: Map<String, *>, keep: Int): List<String> =
+        orderedIds(history).drop(keep.coerceAtLeast(0)).flatMap { id ->
+            listOf(timeKey(id), id + LEGACY_COUNT_SUFFIX, id + "_day").filter { it in history }
+        }
 
     fun orderedIds(history: Map<String, *>): List<String> {
         val entries = mutableListOf<Pair<String, Long>>()

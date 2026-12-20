@@ -28,8 +28,44 @@ struct EmojiRecentsTests {
 
         let cleared = EmojiRecents(records: nil)
         precondition(EmojiRecents.items(from: cleared.orderedIDs(), in: catalog, excluding: [], limit: 10).isEmpty)
+        checkPruning()
         checkOffsets()
         checkTones()
+    }
+
+    private static func checkPruning() {
+        precondition(EmojiRecents.minimumRetainedCount == 200)
+        precondition(EmojiRecents.retainedCount(for: []) == 200)
+        precondition(EmojiRecents.retainedCount(for: [(limit: 0, excluded: 0)]) == 200)
+        precondition(EmojiRecents.retainedCount(for: [(limit: -5, excluded: -5)]) == 200)
+        precondition(EmojiRecents.retainedCount(for: [(limit: 30, excluded: 5), (limit: 10, excluded: 0)]) == 200)
+        precondition(EmojiRecents.retainedCount(for: [(limit: 199, excluded: 1)]) == 200)
+        precondition(EmojiRecents.retainedCount(for: [(limit: 199, excluded: 2)]) == 201)
+        precondition(EmojiRecents.retainedCount(for: [(limit: 250, excluded: 0), (limit: 30, excluded: 2)]) == 250)
+        precondition(EmojiRecents.retainedCount(for: [(limit: 30, excluded: 0), (limit: 240, excluded: 15)]) == 255)
+        precondition(EmojiRecents.retainedCount(for: [(limit: Int.max, excluded: 3)]) == Int.max)
+
+        var defaultPicker = EmojiRecents(records: nil)
+        for index in 0..<260 { defaultPicker.record("d\(index)", at: TimeInterval(index)) }
+        defaultPicker.prune(keeping: EmojiRecents.retainedCount(for: [(limit: 30, excluded: 1)]))
+        let kept = defaultPicker.orderedIDs()
+        precondition(kept.count == 200 && kept.first == "d259" && kept.last == "d60")
+        precondition(EmojiRecents.items(from: kept, in: Dictionary(uniqueKeysWithValues: kept.map { ($0, $0) }), excluding: [], limit: 150).count == 150)
+
+        var store = EmojiRecents(records: nil)
+        for index in 0..<40 { store.record("e\(index)", at: TimeInterval(index)) }
+        store.record("e5", at: 100)
+        store.prune(keeping: 3)
+        precondition(store.orderedIDs() == ["e5", "e39", "e38"])
+        precondition(store.records.count == 3)
+
+        var legacy = EmojiRecents(records: ["old": ["count": 9], "a": ["timestamp": 2.0], "b": ["timestamp": 1.0]])
+        legacy.prune(keeping: 2)
+        precondition(legacy.orderedIDs() == ["a", "b"])
+        legacy.prune(keeping: 5)
+        precondition(legacy.orderedIDs() == ["a", "b"])
+        legacy.prune(keeping: -1)
+        precondition(legacy.records.isEmpty)
     }
 
     private static func checkOffsets() {

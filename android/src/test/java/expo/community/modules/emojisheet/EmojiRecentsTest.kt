@@ -7,6 +7,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EmojiRecentsTest {
@@ -41,6 +42,51 @@ class EmojiRecentsTest {
         history[EmojiRecents.timeKey("a")] = 10L
         assertEquals(listOf("A", "B"), EmojiRecents.items(EmojiRecents.orderedIds(history), catalog, emptySet(), 10))
         assertEquals(listOf("b", "a"), initial)
+    }
+
+    @Test
+    fun retainedCountCoversEveryMountedPickerWithAFloor() {
+        assertEquals(200, EmojiRecents.MINIMUM_RETAINED_COUNT)
+        assertEquals(200, EmojiRecents.retainedCount(emptyList()))
+        assertEquals(200, EmojiRecents.retainedCount(listOf(0 to 0)))
+        assertEquals(200, EmojiRecents.retainedCount(listOf(-5 to -5)))
+        assertEquals(200, EmojiRecents.retainedCount(listOf(30 to 5, 10 to 0)))
+        assertEquals(200, EmojiRecents.retainedCount(listOf(199 to 1)))
+        assertEquals(201, EmojiRecents.retainedCount(listOf(199 to 2)))
+        assertEquals(250, EmojiRecents.retainedCount(listOf(250 to 0, 30 to 2)))
+        assertEquals(255, EmojiRecents.retainedCount(listOf(30 to 0, 240 to 15)))
+        assertEquals(Int.MAX_VALUE, EmojiRecents.retainedCount(listOf(Int.MAX_VALUE to 3)))
+    }
+
+    @Test
+    fun defaultPickerKeepsTheNewestTwoHundredEntries() {
+        val history = mutableMapOf<String, Any>()
+        for (index in 0 until 260) history[EmojiRecents.timeKey("d$index")] = index.toLong()
+        val pruned = EmojiRecents.keysToPrune(history, EmojiRecents.retainedCount(listOf(30 to 1)))
+        assertEquals(60, pruned.size)
+        pruned.forEach { history.remove(it) }
+        val kept = EmojiRecents.orderedIds(history)
+        assertEquals(200, kept.size)
+        assertEquals("d259", kept.first())
+        assertEquals("d60", kept.last())
+        assertEquals(150, EmojiRecents.items(kept, kept.associateWith { it }, emptySet(), 150).size)
+    }
+
+    @Test
+    fun pruningDropsEveryKeyOfTheOldestEntriesOnly() {
+        val history = mutableMapOf<String, Any>()
+        for (index in 0 until 40) history[EmojiRecents.timeKey("e$index")] = index.toLong()
+        history[EmojiRecents.timeKey("e5")] = 100L
+        history["legacy_count"] = 9
+        history["legacy_day"] = 1L
+        val pruned = EmojiRecents.keysToPrune(history, 3)
+        assertEquals(37 + 2, pruned.size)
+        assertTrue("legacy_count" in pruned && "legacy_day" in pruned)
+        pruned.forEach { history.remove(it) }
+        assertEquals(listOf("e5", "e39", "e38"), EmojiRecents.orderedIds(history))
+        assertEquals(emptyList<String>(), EmojiRecents.keysToPrune(history, 3))
+        assertEquals(emptyList<String>(), EmojiRecents.keysToPrune(history, 10))
+        assertEquals(3, EmojiRecents.keysToPrune(history, -1).size)
     }
 
     @Test

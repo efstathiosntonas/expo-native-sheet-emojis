@@ -163,3 +163,22 @@ test('native dismissal and deletion share one notification per opening', async (
   native.onDismiss();
   assert.deepEqual(calls, ['open', 'dismiss', 'open', 'dismiss']);
 });
+
+test('a mounted view that leaves the window dismisses and reopens when it returns', async () => {
+  const calls = [];
+  const view = await mount({
+    onOpen: () => calls.push('open'),
+    onDismiss: () => calls.push('dismiss'),
+  });
+  const native = view.native();
+  native.onOpen({ nativeEvent: { attachmentId: 'tab-a' } });
+  events.emit('onEmojiSheetViewDismissed', { attachmentId: 'tab-a' });
+  native.onDismiss({ nativeEvent: { attachmentId: 'tab-a' } });
+  assert.deepEqual(calls, ['open', 'dismiss']);
+  native.onOpen({ nativeEvent: { attachmentId: 'tab-b' } });
+  assert.deepEqual(calls, ['open', 'dismiss', 'open']);
+  await view.unmount();
+  await Promise.resolve();
+  assert.deepEqual(calls, ['open', 'dismiss', 'open', 'dismiss']);
+  assert.equal(events.listenerCount('onEmojiSheetViewDismissed'), 0);
+});

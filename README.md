@@ -281,6 +281,8 @@ The result is a discriminated union:
 - `{ emoji: string; name: string; id: string }` when an emoji is selected
 - `{ cancelled: true }` when the sheet is dismissed without selection
 
+Only one sheet is shown at a time. Calling `present()` while a sheet is open resolves the new call with `{ cancelled: true }`. Calling it while the previous sheet is closing (for example right after `dismiss()` without awaiting it) resolves the previous call and shows the new sheet. A JS reload removes an open sheet. Closing the iPad window that shows the sheet removes it and resolves the call with `{ cancelled: true }`.
+
 ### EmojiSheetModule.dismiss()
 
 Programmatically dismisses the emoji picker sheet.
@@ -308,15 +310,15 @@ A declarative React component that renders the emoji picker inline.
 | Prop | Type | Default | Description |
 |-|-|-|-|
 | onEmojiSelected | `(emoji: string, name: string, id: string) => void` | required | Called when an emoji is tapped |
-| onDismiss | `() => void` | -- | Called when the picker is dismissed (View API only, not Embedded view) |
-| onOpen | `() => void` | -- | Called when the picker becomes visible |
+| onDismiss | `() => void` | -- | Called once after each `onOpen` when the picker leaves the window or unmounts. A detach that lasts more than one main-loop turn while the component stays mounted (tab switch, a navigator that detaches inactive screens, `removeClippedSubviews`) also counts. |
+| onOpen | `() => void` | -- | Called each time the picker is attached to a window, including when a detached picker comes back |
 | theme | `EmojiSheetTheme \| 'dark' \| 'light' \| 'system'` | `'light'` | Theme configuration |
 | translations | `EmojiSheetTranslations` | -- | Localized strings |
 | layoutDirection | `'auto' \| 'ltr' \| 'rtl'` | `'auto'` | UI layout direction. `'auto'` follows the device locale; use `'ltr'` or `'rtl'` to force a direction. |
 | categoryBarPosition | `'top' \| 'bottom'` | `'top'` | Position of the category tab bar |
 | columns | `number` | `7` | Number of emoji columns in the grid |
 | emojiSize | `number` | `32` | Size of each emoji cell in points |
-| recentLimit | `number` | `30` | Maximum number of recently used emojis to track |
+| recentLimit | `number` | `30` | Maximum number of recently used emojis shown. Each selection trims the stored history to the newest 200 entries, or to the largest `recentLimit` plus excluded emoji count among mounted pickers when that is higher. |
 | showSearch | `boolean` | `true` | Whether to show the search bar |
 | showRecents | `boolean` | `true` | Whether to show the frequently used section |
 | enableSkinTones | `boolean` | `true` | Whether to enable skin tone selection on long press |
@@ -364,7 +366,7 @@ All theme fields with their purpose:
 | categoryBarPosition | `'top' \| 'bottom'` | `'top'` | Position of the category tab bar |
 | columns | `number` | `7` | Number of columns in the emoji grid |
 | emojiSize | `number` | `32` | Emoji cell size in points |
-| recentLimit | `number` | `30` | Max frequently used emojis |
+| recentLimit | `number` | `30` | Max frequently used emojis. Stored history is trimmed as described for `EmojiSheetView`. |
 | showSearch | `boolean` | `true` | Show the search bar |
 | showRecents | `boolean` | `true` | Show the frequently used section |
 | enableSkinTones | `boolean` | `true` | Enable skin tone long-press |

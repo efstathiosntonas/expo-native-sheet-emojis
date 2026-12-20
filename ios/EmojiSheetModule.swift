@@ -7,16 +7,51 @@ public class EmojiSheetModule: Module {
         let controller: SheetViewController
         let promise: Promise
         weak var previousKeyWindow: UIWindow?
+        weak var owner: EmojiSheetModule?
+        let ownerID: ObjectIdentifier
         var dismissPromises: [Promise] = []
+        var result: [String: Any]?
+        var sceneObserver: NSObjectProtocol?
 
-        init(window: UIWindow, controller: SheetViewController, promise: Promise) {
+        init(
+            owner: EmojiSheetModule,
+            window: UIWindow,
+            controller: SheetViewController,
+            promise: Promise,
+            previousKeyWindow: UIWindow?
+        ) {
+            self.owner = owner
+            self.ownerID = ObjectIdentifier(owner)
             self.window = window
             self.controller = controller
             self.promise = promise
-            self.previousKeyWindow = window.windowScene?.keyWindow
+            self.previousKeyWindow = previousKeyWindow
+        }
+
+        var isAttached: Bool {
+            guard let scene = window.windowScene else { return false }
+            return scene.activationState != .unattached
+        }
+
+        func hideWindow() {
+            let wasKey = window.isKeyWindow
+            window.isHidden = true
+            window.rootViewController = nil
+            if wasKey, let scene = window.windowScene, scene.activationState == .foregroundActive,
+               let previous = previousKeyWindow, previous.windowScene === scene, !previous.isHidden {
+                previous.makeKey()
+            }
+        }
+
+        func stopObservingScene() {
+            if let sceneObserver {
+                NotificationCenter.default.removeObserver(sceneObserver)
+            }
+            sceneObserver = nil
         }
     }
 
+    private static let openPresentations = NSHashTable<Presentation>.weakObjects()
     private var currentPresentation: Presentation?
 
     public func definition() -> ModuleDefinition {
@@ -26,6 +61,22 @@ public class EmojiSheetModule: Module {
 
         OnCreate {
             EmojiSheetUIView.warmCache()
+            let moduleID = ObjectIdentifier(self)
+            DispatchQueue.main.async {
+                KeyboardFrameTracker.shared.start()
+                EmojiSheetModule.tearDownPresentations(stale: moduleID, callerIsDestroyed: false)
+            }
+        }
+
+        OnDestroy {
+            let moduleID = ObjectIdentifier(self)
+            if Thread.isMainThread {
+                EmojiSheetModule.tearDownPresentations(stale: moduleID, callerIsDestroyed: true)
+            } else {
+                DispatchQueue.main.async {
+                    EmojiSheetModule.tearDownPresentations(stale: moduleID, callerIsDestroyed: true)
+                }
+            }
         }
 
         AsyncFunction("present") { (options: [String: Any], promise: Promise) in
@@ -106,8 +157,27 @@ public class EmojiSheetModule: Module {
     // MARK: - Presentation via dedicated UIWindow
 
     private func presentSheet(options: [String: Any], promise: Promise) {
-        guard currentPresentation == nil,
-              let presenter = appContext?.utilities?.currentViewController(),
+        let previous = currentPresentation
+        var inheritedKeyWindow: UIWindow?
+        switch EmojiSheetPresentationGate.decide(
+            hasCurrent: previous != nil,
+            isClosing: previous?.result != nil,
+            isAttached: previous?.isAttached ?? false
+        ) {
+        case .reject:
+            promise.resolve(["cancelled": true])
+            return
+        case .replace:
+            if let previous {
+                inheritedKeyWindow = previous.previousKeyWindow
+                if !previous.isAttached { previous.hideWindow() }
+                finish(previous)
+            }
+        case .present:
+            break
+        }
+
+        guard let presenter = appContext?.utilities?.currentViewController(),
               let windowScene = presenter.viewIfLoaded?.window?.windowScene,
               windowScene.activationState == .foregroundActive
         else {
@@ -171,10 +241,30 @@ public class EmojiSheetModule: Module {
         sheetVC.largeDetentRatio = largeRatio
         sheetVC.gestureEnabled = gestureEnabled
         sheetVC.embedPickerView(pickerView)
-        let presentation = Presentation(window: window, controller: sheetVC, promise: promise)
+        let presentation = Presentation(
+            owner: self,
+            window: window,
+            controller: sheetVC,
+            promise: promise,
+            previousKeyWindow: inheritedKeyWindow ?? windowScene.keyWindow
+        )
         currentPresentation = presentation
+        Self.openPresentations.add(presentation)
         let presentationId = options["presentationId"] as? String
+        presentation.sceneObserver = NotificationCenter.default.addObserver(
+            forName: UIScene.didDisconnectNotification,
+            object: windowScene,
+            queue: .main
+        ) { [weak self, weak presentation] _ in
+            guard let presentation else { return }
+            presentation.hideWindow()
+            self?.finish(presentation)
+        }
 
+        pickerView.canSelectEmoji = { [weak self, weak presentation] in
+            guard let self, let presentation else { return false }
+            return self.currentPresentation === presentation && presentation.result == nil
+        }
         pickerView.onEmojiSelected = { [weak self, weak presentation] data in
             guard let presentation else { return }
             self?.dismissSheet(presentation, result: data)
@@ -204,24 +294,37 @@ public class EmojiSheetModule: Module {
     }
 
     private func dismissSheet(_ presentation: Presentation, result: [String: Any] = ["cancelled": true]) {
-        guard currentPresentation === presentation else { return }
-        // Only the first close starts the animation. All dismiss callers wait for its completion.
-        presentation.controller.dismissSheet { [weak self, weak presentation] in
-            guard let self, let presentation, self.currentPresentation === presentation else { return }
-            let window = presentation.window
-            let wasKey = window.isKeyWindow
-            window.isHidden = true
-            window.rootViewController = nil
-            if wasKey, let scene = window.windowScene, scene.activationState == .foregroundActive,
-               let previous = presentation.previousKeyWindow, previous.windowScene === scene, !previous.isHidden {
-                previous.makeKey()
-            }
+        guard currentPresentation === presentation, presentation.result == nil else { return }
+        presentation.result = result
+        presentation.controller.dismissSheet { [weak self] in
+            presentation.hideWindow()
+            self?.finish(presentation)
+        }
+    }
 
-            self.currentPresentation = nil
-            presentation.promise.resolve(result)
-            for promise in presentation.dismissPromises {
-                promise.resolve()
+    private func finish(_ presentation: Presentation) {
+        guard currentPresentation === presentation else { return }
+        currentPresentation = nil
+        Self.openPresentations.remove(presentation)
+        presentation.stopObservingScene()
+        presentation.promise.resolve(presentation.result ?? ["cancelled": true])
+        for promise in presentation.dismissPromises {
+            promise.resolve()
+        }
+    }
+
+    private static func tearDownPresentations(stale moduleID: ObjectIdentifier, callerIsDestroyed: Bool) {
+        for presentation in openPresentations.allObjects where EmojiSheetPresentationGate.isStale(
+            ownerAlive: presentation.owner != nil,
+            ownedByCaller: presentation.ownerID == moduleID,
+            callerIsDestroyed: callerIsDestroyed
+        ) {
+            openPresentations.remove(presentation)
+            if let owner = presentation.owner, owner.currentPresentation === presentation {
+                owner.currentPresentation = nil
             }
+            presentation.stopObservingScene()
+            presentation.hideWindow()
         }
     }
 
@@ -367,6 +470,7 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
 
         if !hasPresented, !hasPreparedInitialState {
             hasPreparedInitialState = true
+            adoptVisibleKeyboard()
             backdropView.alpha = 0
             applyDetentLayout()
             sheetContainerView.transform = transformForDismissal()
@@ -475,6 +579,12 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
             self.applyDetentLayout()
             self.view.layoutIfNeeded()
         }
+    }
+
+    private func adoptVisibleKeyboard() {
+        guard let frame = KeyboardFrameTracker.shared.endFrame else { return }
+        keyboardOverlap = keyboardOverlap(for: frame)
+        pickerView?.setSheetKeyboardDocked(keyboardOverlap > 0)
     }
 
     private func keyboardOverlap(for endFrame: CGRect) -> CGFloat {
@@ -747,5 +857,23 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
             availableHeight: availableHeight
         )
         return max(0, availableHeight - visibleHeight)
+    }
+}
+
+private final class KeyboardFrameTracker {
+    static let shared = KeyboardFrameTracker()
+    private(set) var endFrame: CGRect?
+    private var observer: NSObjectProtocol?
+
+    func start() {
+        guard observer == nil else { return }
+        observer = NotificationCenter.default.addObserver(
+            forName: UIResponder.keyboardWillChangeFrameNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let value = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue else { return }
+            self?.endFrame = value.cgRectValue
+        }
     }
 }

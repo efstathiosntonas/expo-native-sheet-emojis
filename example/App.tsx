@@ -5,6 +5,8 @@ import {
   TouchableOpacity,
   StyleSheet,
   ScrollView,
+  TextInput,
+  DevSettings,
   useColorScheme,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -31,6 +33,29 @@ function EmojiSheetExample() {
   const [selectedEmoji, setSelectedEmoji] = useState<string | null>(null);
   const [showEmbedded, setShowEmbedded] = useState(false);
   const [embeddedRecentLimit, setEmbeddedRecentLimit] = useState<number | undefined>(undefined);
+  const [clipOffscreen, setClipOffscreen] = useState(false);
+  const [lifecycleLog, setLifecycleLog] = useState<string[]>([]);
+  const log = (entry: string) => setLifecycleLog((prev) => [...prev.slice(-5), entry]);
+  const describeResult = (result: { cancelled?: boolean; emoji?: string }) =>
+    result.cancelled ? 'cancelled' : (result.emoji ?? '');
+
+  const presentThenReplace = () => {
+    EmojiSheetModule.present({ theme }).then((result) => log(`first: ${describeResult(result)}`));
+    setTimeout(() => {
+      EmojiSheetModule.dismiss();
+      EmojiSheetModule.present({ theme }).then((result) => log(`second: ${describeResult(result)}`));
+    }, 2000);
+  };
+
+  const presentThenAutoDismiss = () => {
+    EmojiSheetModule.present({ theme }).then((result) => log(`auto: ${describeResult(result)}`));
+    setTimeout(() => EmojiSheetModule.dismiss(), 4000);
+  };
+
+  const presentThenReload = () => {
+    EmojiSheetModule.present({ theme });
+    setTimeout(() => DevSettings.reload(), 2000);
+  };
 
   const effectiveDark = themeMode === 'system' ? systemScheme === 'dark' : themeMode === 'dark';
   const theme = themeMode === 'system' ? 'system' : effectiveDark ? darkTheme : lightTheme;
@@ -121,6 +146,7 @@ function EmojiSheetExample() {
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        removeClippedSubviews={clipOffscreen}
       >
         <Text style={[styles.title, { color: textColor }]}>expo-native-sheet-emojis</Text>
 
@@ -231,6 +257,52 @@ function EmojiSheetExample() {
         </TouchableOpacity>
 
         <TouchableOpacity
+          testID="present-then-replace"
+          style={[styles.button, { backgroundColor: '#5C6BC0' }]}
+          onPress={presentThenReplace}
+        >
+          <Text style={styles.buttonText}>Present, Re-present In 2s</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          testID="present-then-dismiss"
+          style={[styles.button, { backgroundColor: '#5C6BC0' }]}
+          onPress={presentThenAutoDismiss}
+        >
+          <Text style={styles.buttonText}>Present, Dismiss In 4s</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          testID="present-then-reload"
+          style={[styles.button, { backgroundColor: '#5C6BC0' }]}
+          onPress={presentThenReload}
+        >
+          <Text style={styles.buttonText}>Present, Reload JS In 2s</Text>
+        </TouchableOpacity>
+
+        <TextInput
+          testID="present-over-keyboard"
+          style={[styles.input, { color: textColor, borderColor: textColor }]}
+          placeholder="Focus to present over the keyboard"
+          placeholderTextColor="#888"
+          onFocus={() => setTimeout(() => presentTopBar(layoutDirection), 800)}
+        />
+
+        <TouchableOpacity
+          testID="toggle-clip-offscreen"
+          style={[styles.button, { backgroundColor: effectiveDark ? '#333' : '#DDD' }]}
+          onPress={() => setClipOffscreen(!clipOffscreen)}
+        >
+          <Text style={[styles.buttonText, { color: textColor }]}>
+            Clip Offscreen Views: {clipOffscreen ? 'On' : 'Off'}
+          </Text>
+        </TouchableOpacity>
+
+        <Text testID="lifecycle-log" style={[styles.log, { color: textColor }]}>
+          {lifecycleLog.join('\n') || 'Lifecycle log'}
+        </Text>
+
+        <TouchableOpacity
           style={[styles.button, { backgroundColor: effectiveDark ? '#333' : '#DDD' }]}
           onPress={() => setShowEmbedded(!showEmbedded)}
         >
@@ -257,6 +329,8 @@ function EmojiSheetExample() {
               recentLimit={embeddedRecentLimit}
               excludeEmojis={['keycap']}
               onEmojiSelected={(emoji) => setSelectedEmoji(emoji)}
+              onOpen={() => log('embedded: open')}
+              onDismiss={() => log('embedded: dismiss')}
             />
           </View>
         )}
@@ -320,6 +394,19 @@ const styles = StyleSheet.create({
   directionButtonText: {
     fontSize: 15,
     fontWeight: '600',
+  },
+  input: {
+    minWidth: 240,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    marginBottom: 12,
+  },
+  log: {
+    fontSize: 13,
+    marginBottom: 12,
+    textAlign: 'center',
   },
   embeddedContainer: {
     height: 520,
