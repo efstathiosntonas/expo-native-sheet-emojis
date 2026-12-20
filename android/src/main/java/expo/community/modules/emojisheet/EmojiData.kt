@@ -1,7 +1,10 @@
 package expo.community.modules.emojisheet
 
 import android.content.Context
+import android.graphics.Paint
 import android.os.Build
+import androidx.core.graphics.PaintCompat
+import androidx.emoji2.text.EmojiCompat
 import org.json.JSONArray
 import java.text.Normalizer
 import java.util.Locale
@@ -51,7 +54,9 @@ object EmojiData {
         val json = context.assets.open("emojis.json").bufferedReader().use { it.readText() }
         val array = JSONArray(json)
         val categories = mutableListOf<EmojiCategory>()
-        val maxVersion = maxSupportedEmojiVersion()
+        val maxVersion = systemEmojiVersion(Build.VERSION.SDK_INT)
+        val paint = Paint()
+        val renders = { text: String -> canRender(text, paint) }
         for (i in 0 until array.length()) {
             val obj = array.getJSONObject(i)
             val title = obj.getString("title")
@@ -60,7 +65,8 @@ object EmojiData {
             for (j in 0 until dataArray.length()) {
                 val item = dataArray.getJSONObject(j)
                 val emojiVersion = item.getString("v").toDoubleOrNull() ?: 0.0
-                if (emojiVersion > maxVersion) continue
+                val emoji = item.getString("emoji")
+                if (!isAvailable(emojiVersion, maxVersion) { renders(emoji) }) continue
                 val keywordsArray = item.getJSONArray("keywords")
                 val keywords = mutableListOf<String>()
                 for (k in 0 until keywordsArray.length()) {
@@ -68,10 +74,11 @@ object EmojiData {
                 }
                 val name = item.getString("name")
                 val toneVersion = item.optDouble("toneVersion", emojiVersion)
-                val toneTemplate = if (toneVersion <= maxVersion) item.opt("toneTemplate") as? String else null
+                val toneTemplate = (item.opt("toneTemplate") as? String)
+                    ?.takeIf { template -> isAvailable(toneVersion, maxVersion) { renders(template) } }
                 items.add(
                     EmojiItem(
-                        emoji = item.getString("emoji"),
+                        emoji = emoji,
                         name = name,
                         toneTemplate = toneTemplate,
                         id = item.getString("id"),
@@ -85,19 +92,34 @@ object EmojiData {
         return categories
     }
 
-    // API level → max Unicode emoji version (conservative estimates)
-    private fun maxSupportedEmojiVersion(): Double {
-        return when {
-            Build.VERSION.SDK_INT >= 35 -> 16.0
-            Build.VERSION.SDK_INT >= 34 -> 15.0
-            Build.VERSION.SDK_INT >= 33 -> 15.0
-            Build.VERSION.SDK_INT >= 32 -> 14.0
-            Build.VERSION.SDK_INT >= 31 -> 14.0
-            Build.VERSION.SDK_INT >= 30 -> 13.1
-            Build.VERSION.SDK_INT >= 29 -> 12.1
-            Build.VERSION.SDK_INT >= 28 -> 11.0
-            else -> 11.0
+    internal fun systemEmojiVersion(sdkInt: Int): Double = when {
+        sdkInt >= 36 -> 16.0
+        sdkInt >= 35 -> 15.1
+        sdkInt >= 34 -> 15.0
+        sdkInt >= 32 -> 14.0
+        sdkInt >= 31 -> 13.1
+        sdkInt >= 30 -> 13.0
+        sdkInt >= 29 -> 12.0
+        sdkInt >= 28 -> 11.0
+        sdkInt >= 26 -> 5.0
+        sdkInt >= 25 -> 4.0
+        else -> 3.0
+    }
+
+    internal inline fun isAvailable(version: Double, systemVersion: Double, canRender: () -> Boolean): Boolean =
+        version <= systemVersion || canRender()
+
+    private fun canRender(text: String, paint: Paint): Boolean {
+        if (EmojiCompat.isConfigured()) {
+            val compat = EmojiCompat.get()
+            when (compat.loadState) {
+                EmojiCompat.LOAD_STATE_SUCCEEDED ->
+                    if (compat.getEmojiMatch(text, Int.MAX_VALUE) == EmojiCompat.EMOJI_SUPPORTED) return true
+                EmojiCompat.LOAD_STATE_FAILED -> Unit
+                else -> return true
+            }
         }
+        return PaintCompat.hasGlyph(paint, text)
     }
 
     fun normalizeSearchText(text: String): String {
@@ -123,8 +145,9 @@ object EmojiData {
 
     fun displayName(categoryTitle: String, customNames: Map<String, String>? = null): String {
         customNames?.get(categoryTitle)?.let { return it }
-        return categoryDisplayNames[categoryTitle] ?: categoryTitle.replace("_", " ")
-            .replaceFirstChar { it.uppercase() }
+        return categoryDisplayNames[categoryTitle] ?: categoryTitle.split('_')
+            .filter { it.isNotEmpty() }
+            .joinToString(" ") { word -> word.lowercase(Locale.ROOT).replaceFirstChar { it.titlecase(Locale.ROOT) } }
     }
 
     val skinToneModifiers = listOf(

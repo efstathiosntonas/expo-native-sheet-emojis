@@ -36,7 +36,7 @@ class EmojiSkinTonePicker(
         val windowWidth = anchorView.rootView.width
         if (!item.toneEnabled || !anchorView.isAttachedToWindow || windowWidth <= 0) return null
         val density = context.resources.displayMetrics.density
-        val cellSize = (44 * density).toInt()
+        val cellSize = EmojiGridMetrics.toneCellPx(context.resources.displayMetrics)
         val padding = (8 * density).toInt()
         val cornerRadius = 12 * density
         val elevation = 8 * density
@@ -72,7 +72,7 @@ class EmojiSkinTonePicker(
             val (variantEmoji, _) = pair
             val tv = AppCompatTextView(context).apply {
                 text = variantEmoji
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, EmojiGridMetrics.TONE_GLYPH_SP)
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(cellSize, cellSize)
                 contentDescription = skinToneLabels[index]

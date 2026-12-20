@@ -50,6 +50,19 @@ class EmojiGridAdapter(
     private var sectionPositions: List<Int> = emptyList()
     private var tones: Map<String, *> = emptyMap<String, Int>()
 
+    private val skinToneHint = object : AccessibilityDelegateCompat() {
+        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+            super.onInitializeAccessibilityNodeInfo(host, info)
+            info.hintText = "Hold to select skin tone"
+        }
+    }
+
+    private fun emojiAt(holder: RecyclerView.ViewHolder): EmojiItem? {
+        val position = holder.bindingAdapterPosition
+        if (position == RecyclerView.NO_POSITION) return null
+        return (items.getOrNull(position) as? ListItem.Emoji)?.entry
+    }
+
     // The builder transfers ownership. Only this adapter may change the Recents prefix.
     fun setItems(newItems: MutableList<ListItem>, sections: List<Int>) {
         items = newItems
@@ -140,11 +153,10 @@ class EmojiGridAdapter(
                 HeaderVH(tv)
             }
             else -> {
-                val size = (48 * density).toInt()
                 val container = FrameLayout(parent.context).apply {
                     layoutParams = RecyclerView.LayoutParams(
                         RecyclerView.LayoutParams.MATCH_PARENT,
-                        size
+                        EmojiGridMetrics.emojiCellPx(emojiTextSize, parent.context.resources.displayMetrics)
                     )
                 }
                 val tv = AppCompatTextView(parent.context).apply {
@@ -156,7 +168,27 @@ class EmojiGridAdapter(
                     )
                 }
                 container.addView(tv)
-                EmojiVH(container, tv)
+                val holder = EmojiVH(container, tv)
+                container.setOnClickListener { view ->
+                    val entry = emojiAt(holder) ?: return@setOnClickListener
+                    if (enableHaptics) {
+                        view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                    }
+                    if (enableAnimations) {
+                        view.animate().cancel()
+                        view.animate().scaleX(0.85f).scaleY(0.85f).setDuration(80).withEndAction {
+                            view.animate().scaleX(1f).scaleY(1f).setDuration(80).start()
+                        }.start()
+                    }
+                    onEmojiClick(entry, displayEmoji(entry))
+                }
+                container.setOnLongClickListener { view ->
+                    val entry = emojiAt(holder)
+                    if (entry == null || !entry.toneEnabled || !enableSkinTones) return@setOnLongClickListener false
+                    onEmojiLongPress(view, entry)
+                    true
+                }
+                holder
             }
         }
     }
@@ -179,38 +211,19 @@ class EmojiGridAdapter(
                 h.container.contentDescription = item.entry.name
                 h.container.isHapticFeedbackEnabled = enableHaptics
                 h.textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, emojiTextSize)
+                val cellHeight = EmojiGridMetrics.emojiCellPx(emojiTextSize, h.container.resources.displayMetrics)
+                h.container.layoutParams.let { params ->
+                    if (params.height != cellHeight) {
+                        params.height = cellHeight
+                        h.container.layoutParams = params
+                    }
+                }
                 // Prevent theme text color from washing out color emojis
                 h.textView.setTextColor(Color.BLACK)
                 h.textView.alpha = 1.0f
-                h.container.setOnClickListener { view ->
-                    if (enableHaptics) {
-                        view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
-                    }
-                    if (enableAnimations) {
-                        view.animate().cancel()
-                        view.animate().scaleX(0.85f).scaleY(0.85f).setDuration(80).withEndAction {
-                            view.animate().scaleX(1f).scaleY(1f).setDuration(80).start()
-                        }.start()
-                    }
-                    onEmojiClick(item.entry, displayEmoji(item.entry))
-                }
-                if (item.entry.toneEnabled && enableSkinTones) {
-                    h.container.setOnLongClickListener { view ->
-                        if (!enableSkinTones) return@setOnLongClickListener false
-                        onEmojiLongPress(view, item.entry)
-                        true
-                    }
-                    ViewCompat.setAccessibilityDelegate(h.container, object : AccessibilityDelegateCompat() {
-                        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
-                            super.onInitializeAccessibilityNodeInfo(host, info)
-                            info.hintText = "Hold to select skin tone"
-                        }
-                    })
-                } else {
-                    h.container.setOnLongClickListener(null)
-                    h.container.isLongClickable = false
-                    ViewCompat.setAccessibilityDelegate(h.container, null)
-                }
+                val toneEnabled = item.entry.toneEnabled && enableSkinTones
+                h.container.isLongClickable = toneEnabled
+                ViewCompat.setAccessibilityDelegate(h.container, if (toneEnabled) skinToneHint else null)
             }
         }
     }

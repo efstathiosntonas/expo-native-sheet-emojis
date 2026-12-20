@@ -59,6 +59,7 @@ function EmojiSheetExample() {
   };
   const [themeSource, setThemeSource] = useState<'name' | 'object'>('object');
   const [appScheme, setAppScheme] = useState<'unspecified' | 'light' | 'dark'>('unspecified');
+  const [largeGrid, setLargeGrid] = useState(false);
 
   const effectiveDark = themeMode === 'system' ? systemScheme === 'dark' : themeMode === 'dark';
   const theme =
@@ -181,6 +182,19 @@ function EmojiSheetExample() {
     }
   };
 
+  const handlePresentLargeEmoji = async () => {
+    const result = await EmojiSheetModule.present({
+      theme,
+      layoutDirection,
+      columns: 6,
+      emojiSize: 48,
+    });
+
+    if (!result.cancelled) {
+      setSelectedEmoji(result.emoji);
+    }
+  };
+
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: bg }]}>
       <ScrollView
@@ -232,6 +246,13 @@ function EmojiSheetExample() {
           onPress={() => presentWithSheetOptions({ gestureEnabled: false })}
         >
           <Text style={styles.buttonText}>Present Without Dismiss Gestures</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.button, { backgroundColor: '#3C7BD4' }]}
+          onPress={handlePresentLargeEmoji}
+        >
+          <Text style={styles.buttonText}>Present (Large Emoji)</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -385,14 +406,25 @@ function EmojiSheetExample() {
           </Text>
         </TouchableOpacity>
 
+        <TouchableOpacity
+          style={[styles.button, { backgroundColor: effectiveDark ? '#333' : '#DDD' }]}
+          onPress={() => setLargeGrid(!largeGrid)}
+        >
+          <Text style={[styles.buttonText, { color: textColor }]}>
+            Embedded Grid: {largeGrid ? 'Large' : 'Default'}
+          </Text>
+        </TouchableOpacity>
+
         {showEmbedded && (
           <View style={styles.embeddedContainer}>
             <EmojiSheetView
               style={styles.embeddedView}
               theme={theme}
               layoutDirection={layoutDirection}
-              recentLimit={embeddedRecentLimit}
-              excludeEmojis={['keycap']}
+              emojiSize={largeGrid ? 48 : 32}
+              recentLimit={embeddedRecentLimit ?? (largeGrid ? 5 : undefined)}
+              excludeEmojis={largeGrid ? ['keycap', 'grinning_face'] : ['keycap']}
+              translations={largeGrid ? { categoryNames: { smileys_emotion: 'Smiles' } } : undefined}
               onEmojiSelected={(emoji) => setSelectedEmoji(emoji)}
               onOpen={() => log('embedded: open')}
               onDismiss={() => log('embedded: dismiss')}

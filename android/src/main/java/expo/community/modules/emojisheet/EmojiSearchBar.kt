@@ -41,14 +41,21 @@ class EmojiSearchBar(
         get() = editText.text.toString().trim()
 
     init {
-        val density = context.resources.displayMetrics.density
+        val metrics = context.resources.displayMetrics
+        val density = metrics.density
         val horizontalPadding = (12 * density).toInt()
         val verticalPadding = (8 * density).toInt()
-        val barHeight = (40 * density).toInt()
+        val barHeight = EmojiSearchBarMetrics.barHeightPx(
+            EmojiGridMetrics.glyphPx(EmojiSearchBarMetrics.TEXT_SP, metrics),
+            density
+        )
         val margin = (12 * density).toInt()
         val cornerRadius = 20 * density
         val iconWidth = (22 * density).toInt()
-        val clearSize = (18 * density).toInt()
+        val clearSize = EmojiSearchBarMetrics.clearSizePx(
+            EmojiGridMetrics.glyphPx(EmojiSearchBarMetrics.CLEAR_GLYPH_SP, metrics),
+            density
+        )
         val clearMarginEnd = (8 * density).toInt()
 
         background.cornerRadius = cornerRadius
@@ -75,7 +82,8 @@ class EmojiSearchBar(
             textDirection = View.TEXT_DIRECTION_LOCALE
             textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             imeOptions = EditorInfo.IME_ACTION_SEARCH
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, EmojiSearchBarMetrics.TEXT_SP)
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
             setPaddingRelative((4 * density).toInt(), 0, clearSize + clearMarginEnd, 0)
             val etLp = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
             etLp.marginStart = iconWidth
@@ -99,7 +107,8 @@ class EmojiSearchBar(
         // Add the clear button after the EditText so it stays on top and wins taps.
         clearButton = TextView(context).apply {
             text = "\u2715"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, EmojiSearchBarMetrics.CLEAR_GLYPH_SP)
+            includeFontPadding = false
             gravity = Gravity.CENTER
             visibility = View.GONE
             val clearLp = LayoutParams(clearSize, clearSize).apply {

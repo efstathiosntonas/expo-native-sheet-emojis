@@ -153,6 +153,9 @@ public class EmojiSheetModule: Module {
             Prop("excludeEmojis") { (view, ids: [String]?) in
                 view.updateExcludeEmojis(ids ?? [])
             }
+            OnViewDidUpdateProps { (view: EmojiSheetContentView) in
+                view.applyPendingChanges()
+            }
             Events("onEmojiSelected", "onDismiss", "onOpen")
         }
     }

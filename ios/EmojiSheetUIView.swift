@@ -116,6 +116,7 @@ class EmojiSheetUIView: UIView,
     // Values are normalized once at load time so search scoring only compares strings.
     private var localizedKeywords: [String: [String]] = [:]
     private var currentSearchText: String?
+    private var needsSectionRebuild = false
     private var loadTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
     private var baseGridBottomInset: CGFloat = 0
@@ -462,7 +463,13 @@ class EmojiSheetUIView: UIView,
     }
 
     private func rebuildLoadedSections() {
-        guard !allSections.isEmpty else { return }
+        guard !allSections.isEmpty, !needsSectionRebuild else { return }
+        needsSectionRebuild = true
+        DispatchQueue.main.async { [weak self] in self?.applyPendingChanges() }
+    }
+
+    func applyPendingChanges() {
+        guard needsSectionRebuild else { return }
         rebuildSections(searchText: currentSearchText)
     }
 
@@ -525,6 +532,7 @@ class EmojiSheetUIView: UIView,
     }
 
     private func rebuildSections(searchText: String?) {
+        needsSectionRebuild = false
         let wasSearching = currentSearchText != nil
         currentSearchText = searchText
         searchTask?.cancel()

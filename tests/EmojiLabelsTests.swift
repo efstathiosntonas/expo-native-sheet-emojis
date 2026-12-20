@@ -8,6 +8,7 @@ enum EmojiLabelsTests {
             precondition(EmojiLabels.searchLabel(for: blank) == "Search emoji")
         }
         precondition(EmojiLabels.category("people_body", names: [:]) == "People & Body")
+        precondition(EmojiLabels.category("custom_category", names: [:]) == "Custom Category")
         precondition(EmojiLabels.category(key, names: [key: "Sourires"]) == "Sourires")
         precondition(EmojiLabels.searchLabel(for: "Rechercher") == nil)
         precondition(EmojiLabels.searchLabel(for: EmojiLabels.defaultSearchPlaceholder) == nil)

@@ -19,10 +19,13 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
         didSet { if columns != oldValue { rebuildLayout() } }
     }
     var emojiSize: CGFloat = 32 {
-        didSet { if emojiSize != oldValue { refreshVisibleCells() } }
-    }
-    var cellHeight: CGFloat = 48 {
-        didSet { if cellHeight != oldValue { rebuildLayout() } }
+        didSet {
+            guard emojiSize != oldValue else { return }
+            if EmojiGridMetrics.cellHeight(for: emojiSize) != EmojiGridMetrics.cellHeight(for: oldValue) {
+                rebuildLayout()
+            }
+            refreshVisibleCells()
+        }
     }
     var enableSkinTones: Bool = true {
         didSet {
@@ -44,6 +47,7 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
     private var collectionView: UICollectionView!
     private var skinTonePicker: EmojiSkinTonePicker?
     private var toneRevision = 0
+    private var bulkToneRevision = 0
     private var isScrollingProgrammatically = false
     private var sheetDrag = EmojiGridDrag()
 
@@ -86,7 +90,7 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
 
     private func createLayout() -> UICollectionViewCompositionalLayout {
         let cols = columns
-        let height = cellHeight
+        let height = EmojiGridMetrics.cellHeight(for: emojiSize)
 
         let itemSize = NSCollectionLayoutSize(
             widthDimension: .fractionalWidth(1.0 / CGFloat(cols)),
@@ -101,11 +105,16 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
         let group = NSCollectionLayoutGroup.horizontal(layoutSize: groupSize, subitems: [item])
 
         let section = NSCollectionLayoutSection(group: group)
-        section.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 8, bottom: 12, trailing: 8)
+        section.contentInsets = NSDirectionalEdgeInsets(
+            top: EmojiGridMetrics.sectionTopInset,
+            leading: EmojiGridMetrics.sectionHorizontalInset,
+            bottom: EmojiGridMetrics.sectionBottomInset,
+            trailing: EmojiGridMetrics.sectionHorizontalInset
+        )
 
         let headerSize = NSCollectionLayoutSize(
             widthDimension: .fractionalWidth(1.0),
-            heightDimension: .absolute(32)
+            heightDimension: .absolute(EmojiGridMetrics.headerHeight)
         )
         let header = NSCollectionLayoutBoundarySupplementaryItem(
             layoutSize: headerSize,
@@ -141,6 +150,7 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
         dismissSkinTonePicker()
         isScrollingProgrammatically = false
         toneRevision = EmojiSkinTonePreferences.shared.revision
+        bulkToneRevision = toneRevision
         self.sections = newSections
         self.categoryNames = categoryNames
         UIView.performWithoutAnimation {
@@ -190,17 +200,27 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
     }
 
     func refreshSkinTones(for id: String? = nil) {
-        let revision = EmojiSkinTonePreferences.shared.revision
-        guard revision != toneRevision else { return }
-        let changedID = revision == toneRevision + 1 ? id : nil
-        toneRevision = revision
-        dismissSkinTonePicker()
-        var affected: [IndexPath] = []
-        for (section, group) in sections.enumerated() {
-            for (index, item) in group.data.enumerated() where item.toneEnabled && (changedID == nil || item.id == changedID) {
-                affected.append(IndexPath(item: index, section: section))
+        let scope = EmojiToneRefresh.scope(revision: EmojiSkinTonePreferences.shared.revision, previous: toneRevision, changedID: id)
+        toneRevision = EmojiSkinTonePreferences.shared.revision
+        let affected: [IndexPath]
+        switch scope {
+        case .none:
+            return
+        case .item(let changedID):
+            affected = sections.enumerated().flatMap { section, group in
+                group.data.indices.lazy
+                    .filter { group.data[$0].toneEnabled && group.data[$0].id == changedID }
+                    .map { IndexPath(item: $0, section: section) }
+            }
+        case .visible:
+            bulkToneRevision = toneRevision
+            affected = collectionView.indexPathsForVisibleItems.filter { path in
+                sections.indices.contains(path.section)
+                    && sections[path.section].data.indices.contains(path.item)
+                    && sections[path.section].data[path.item].toneEnabled
             }
         }
+        dismissSkinTonePicker()
         if !affected.isEmpty {
             UIView.performWithoutAnimation { collectionView.reconfigureItems(at: affected) }
         }
@@ -232,22 +252,14 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
     func scrollToSection(_ index: Int) {
         guard index < sections.count, !sections[index].data.isEmpty else { return }
         let indexPath = IndexPath(item: 0, section: index)
-        // The header pins to the visible bounds, so its queried origin.y can be the
-        // sticky position rather than the section's natural top. Items never pin, so
-        // derive the section top from the first item and the (stable) header height.
         if let itemAttributes = collectionView.layoutAttributesForItem(at: indexPath) {
-            let headerHeight = collectionView.layoutAttributesForSupplementaryElement(
-                ofKind: UICollectionView.elementKindSectionHeader,
-                at: indexPath
-            )?.frame.height ?? 32
-            let sectionTopInset: CGFloat = 4
-            let sectionTop = itemAttributes.frame.origin.y - headerHeight - sectionTopInset
-            let minOffset = -collectionView.adjustedContentInset.top
-            let maxOffset = max(
-                minOffset,
-                collectionView.contentSize.height - collectionView.bounds.height + collectionView.adjustedContentInset.bottom
+            let target = EmojiGridMetrics.sectionOffset(
+                firstItemY: itemAttributes.frame.origin.y,
+                topInset: collectionView.adjustedContentInset.top,
+                bottomInset: collectionView.adjustedContentInset.bottom,
+                contentHeight: collectionView.contentSize.height,
+                viewportHeight: collectionView.bounds.height
             )
-            let target = min(max(sectionTop - collectionView.adjustedContentInset.top, minOffset), maxOffset)
             let shouldAnimate = abs(collectionView.contentOffset.y - target) > 0.5
             isScrollingProgrammatically = shouldAnimate
             collectionView.setContentOffset(CGPoint(x: 0, y: target), animated: shouldAnimate)
@@ -298,6 +310,7 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
         let item = sections[indexPath.section].data[indexPath.item]
 
         cell.configure(emoji: displayEmoji(for: item), fontSize: emojiSize)
+        cell.toneRevision = toneRevision
         cell.isAccessibilityElement = true
         cell.accessibilityLabel = item.name
         cell.accessibilityTraits = .button
@@ -325,7 +338,7 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
             for: indexPath
         ) as! SectionHeaderView
         let title = sections[indexPath.section].title
-        let displayName = categoryNames[title] ?? title.replacingOccurrences(of: "_", with: " ").capitalized
+        let displayName = categoryNames[title] ?? EmojiLabels.category(title, names: [:])
         header.configure(title: displayName, theme: currentTheme, textAlignment: headerTextAlignment)
         header.isAccessibilityElement = true
         header.accessibilityLabel = EmojiLabels.category(title, names: categoryNames)
@@ -340,7 +353,8 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
               sections.indices.contains(indexPath.section),
               sections[indexPath.section].data.indices.contains(indexPath.item) else { return }
         let item = sections[indexPath.section].data[indexPath.item]
-        if cell.needsUpdate(fontSize: emojiSize, longPressEnabled: enableSkinTones && item.toneEnabled) {
+        if cell.needsUpdate(fontSize: emojiSize, longPressEnabled: enableSkinTones && item.toneEnabled)
+            || (item.toneEnabled && EmojiToneRefresh.isStale(cellRevision: cell.toneRevision, bulkRevision: bulkToneRevision)) {
             configure(cell, at: indexPath)
         }
     }
@@ -500,6 +514,7 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
 
 private class EmojiCell: UICollectionViewCell {
     private let emojiLabel = UILabel()
+    var toneRevision = 0
     private var longPressAction: (() -> Void)?
     private var longPressGesture: UILongPressGestureRecognizer?
 
