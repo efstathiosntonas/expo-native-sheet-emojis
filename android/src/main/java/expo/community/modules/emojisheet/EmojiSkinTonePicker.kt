@@ -67,6 +67,7 @@ class EmojiSkinTonePicker(
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(cellSize, cellSize)
                 contentDescription = EmojiLabels.accessibility(EmojiLabels.SKIN_TONE_KEYS[index], accessibilityStrings)
+                EmojiGlyph.applyOpaqueStyle(this)
             }
             container.addView(tv)
         }
