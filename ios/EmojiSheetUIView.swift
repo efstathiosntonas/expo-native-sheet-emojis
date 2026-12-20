@@ -63,7 +63,7 @@ class EmojiSheetUIView: UIView,
             gridView.emojiSize = emojiSize
         }
     }
-    var showSearch: Bool = true {
+    var showSearch = PickerInputs.showSearch() {
         didSet {
             guard showSearch != oldValue else { return }
             if !showSearch {
@@ -73,16 +73,16 @@ class EmojiSheetUIView: UIView,
             configureLayout()
         }
     }
-    var showRecents: Bool = true {
+    var showRecents = PickerInputs.showRecents() {
         didSet { if showRecents != oldValue { rebuildLoadedSections() } }
     }
-    var enableSkinTones: Bool = true {
+    var enableSkinTones = PickerInputs.enableSkinTones() {
         didSet { gridView.enableSkinTones = enableSkinTones }
     }
-    var enableHaptics: Bool = true {
+    var enableHaptics = PickerInputs.enableHaptics() {
         didSet { gridView.enableHaptics = enableHaptics }
     }
-    var enableAnimations: Bool = false {
+    var enableAnimations = PickerInputs.enableAnimations() {
         didSet { gridView.enableAnimations = enableAnimations }
     }
     var recentLimit = PickerInputs.recentLimit() {
@@ -91,7 +91,7 @@ class EmojiSheetUIView: UIView,
             if recentLimit != oldValue { rebuildLoadedSections() }
         }
     }
-    var categoryBarPosition: String = "top" {
+    var categoryBarPosition = PickerInputs.categoryBarPosition() {
         didSet { if categoryBarPosition != oldValue { configureLayout() } }
     }
     var layoutDirection: String = "auto" {

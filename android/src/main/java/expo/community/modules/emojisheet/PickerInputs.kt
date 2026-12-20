@@ -8,6 +8,20 @@ internal object PickerInputs {
 
     fun recentLimit(value: Int? = null): Int = value?.coerceAtLeast(0) ?: 30
 
+    fun showSearch(value: Boolean? = null): Boolean = value ?: true
+
+    fun showRecents(value: Boolean? = null): Boolean = value ?: true
+
+    fun enableSkinTones(value: Boolean? = null): Boolean = value ?: true
+
+    fun enableHaptics(value: Boolean? = null): Boolean = value ?: true
+
+    fun gestureEnabled(value: Boolean? = null): Boolean = value ?: true
+
+    fun enableAnimations(value: Boolean? = null): Boolean = value ?: false
+
+    fun categoryBarPosition(value: String? = null): String = value ?: "top"
+
     fun categoryNames(value: Any?): Map<String, String>? {
         val entries = (value as? Map<*, *>)?.entries ?: return null
         return entries.associate { (key, name) ->

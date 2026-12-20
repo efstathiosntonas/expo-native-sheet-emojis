@@ -102,7 +102,7 @@ class EmojiSheetModule : Module() {
                     view.updateCustomTheme(values)
                 }
                 Prop("categoryBarPosition") { view: EmojiSheetContentView, position: String? ->
-                    view.updateCategoryBarPosition(position ?: "top")
+                    view.updateCategoryBarPosition(PickerInputs.categoryBarPosition(position))
                 }
                 Prop("layoutDirection") { view: EmojiSheetContentView, direction: String? ->
                     view.updateLayoutDirection(direction ?: "auto")
@@ -117,19 +117,19 @@ class EmojiSheetModule : Module() {
                     view.updateRecentLimit(limit ?: PickerInputs.recentLimit())
                 }
                 Prop("showSearch") { view: EmojiSheetContentView, show: Boolean? ->
-                    view.updateShowSearch(show ?: true)
+                    view.updateShowSearch(PickerInputs.showSearch(show))
                 }
                 Prop("showRecents") { view: EmojiSheetContentView, show: Boolean? ->
-                    view.updateShowRecents(show ?: true)
+                    view.updateShowRecents(PickerInputs.showRecents(show))
                 }
                 Prop("enableSkinTones") { view: EmojiSheetContentView, enable: Boolean? ->
-                    view.updateEnableSkinTones(enable ?: true)
+                    view.updateEnableSkinTones(PickerInputs.enableSkinTones(enable))
                 }
                 Prop("enableHaptics") { view: EmojiSheetContentView, enable: Boolean? ->
-                    view.updateEnableHaptics(enable ?: true)
+                    view.updateEnableHaptics(PickerInputs.enableHaptics(enable))
                 }
                 Prop("enableAnimations") { view: EmojiSheetContentView, enable: Boolean? ->
-                    view.updateEnableAnimations(enable ?: false)
+                    view.updateEnableAnimations(PickerInputs.enableAnimations(enable))
                 }
                 Prop("searchPlaceholder") { view: EmojiSheetContentView, text: String? ->
                     view.updateSearchPlaceholder(text)
@@ -187,15 +187,15 @@ class EmojiSheetModule : Module() {
         val snapPoints = (options["snapPoints"] as? List<*>)?.mapNotNull { (it as? Number)?.toDouble() } ?: listOf(0.5, 1.0)
         val columns = (options["columns"] as? Number)?.toInt() ?: PickerInputs.columns()
         val emojiSize = (options["emojiSize"] as? Number)?.toFloat() ?: PickerInputs.emojiSize()
-        val showSearch = options["showSearch"] as? Boolean ?: true
-        val showRecents = options["showRecents"] as? Boolean ?: true
-        val enableSkinTones = options["enableSkinTones"] as? Boolean ?: true
-        val enableHaptics = options["enableHaptics"] as? Boolean ?: true
-        val enableAnimations = options["enableAnimations"] as? Boolean ?: false
+        val showSearch = PickerInputs.showSearch(options["showSearch"] as? Boolean)
+        val showRecents = PickerInputs.showRecents(options["showRecents"] as? Boolean)
+        val enableSkinTones = PickerInputs.enableSkinTones(options["enableSkinTones"] as? Boolean)
+        val enableHaptics = PickerInputs.enableHaptics(options["enableHaptics"] as? Boolean)
+        val enableAnimations = PickerInputs.enableAnimations(options["enableAnimations"] as? Boolean)
         val recentLimit = (options["recentLimit"] as? Number)?.toInt() ?: PickerInputs.recentLimit()
-        val gestureEnabled = options["gestureEnabled"] as? Boolean ?: true
+        val gestureEnabled = PickerInputs.gestureEnabled(options["gestureEnabled"] as? Boolean)
         val backdropOpacity = (options["backdropOpacity"] as? Number)?.toFloat()
-        val categoryBarPosition = options["categoryBarPosition"] as? String ?: "top"
+        val categoryBarPosition = PickerInputs.categoryBarPosition(options["categoryBarPosition"] as? String)
         val layoutDirection = options["layoutDirection"] as? String ?: "auto"
         val categoryNames = PickerInputs.categoryNames(options["categoryNames"])
         @Suppress("UNCHECKED_CAST")

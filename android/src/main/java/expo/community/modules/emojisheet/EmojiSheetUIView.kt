@@ -128,24 +128,24 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         set(value) { field = PickerInputs.columns(value) }
     var emojiSize = PickerInputs.emojiSize()
         set(value) { field = PickerInputs.emojiSize(value) }
-    var showSearch: Boolean = true
+    var showSearch = PickerInputs.showSearch()
         set(value) {
             if (field == value) return
             field = value
             if (!value) searchBar.reset()
         }
-    var showRecents: Boolean = true
+    var showRecents = PickerInputs.showRecents()
     private var tonePopup: PopupWindow? = null
-    var enableSkinTones: Boolean = true
+    var enableSkinTones = PickerInputs.enableSkinTones()
         set(value) {
             field = value
             if (!value) tonePopup?.dismiss()
         }
-    var enableHaptics: Boolean = true
-    var enableAnimations: Boolean = false
+    var enableHaptics = PickerInputs.enableHaptics()
+    var enableAnimations = PickerInputs.enableAnimations()
     var recentLimit = PickerInputs.recentLimit()
         set(value) { field = PickerInputs.recentLimit(value) }
-    var categoryBarPosition: String = "top"
+    var categoryBarPosition = PickerInputs.categoryBarPosition()
     var layoutDirectionProp: String = "auto"
         set(value) {
             field = value

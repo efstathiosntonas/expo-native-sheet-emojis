@@ -22,5 +22,27 @@ enum PickerInputsTests {
         precondition(PickerInputs.recentLimit(0) == 0)
         precondition(PickerInputs.recentLimit(5) == 5)
         precondition(PickerInputs.recentLimit(nil) == 30)
+
+        for flag in [
+            PickerInputs.showSearch, PickerInputs.showRecents, PickerInputs.enableSkinTones,
+            PickerInputs.enableHaptics, PickerInputs.gestureEnabled,
+        ] {
+            precondition(flag(nil) == true)
+            precondition(flag(false) == false)
+            precondition(flag(true) == true)
+        }
+        precondition(PickerInputs.showSearch() == true)
+        precondition(PickerInputs.showRecents() == true)
+        precondition(PickerInputs.enableSkinTones() == true)
+        precondition(PickerInputs.enableHaptics() == true)
+        precondition(PickerInputs.gestureEnabled() == true)
+        precondition(PickerInputs.enableAnimations() == false)
+        precondition(PickerInputs.enableAnimations(nil) == false)
+        precondition(PickerInputs.enableAnimations(true) == true)
+
+        precondition(PickerInputs.categoryBarPosition() == "top")
+        precondition(PickerInputs.categoryBarPosition(nil) == "top")
+        precondition(PickerInputs.categoryBarPosition("bottom") == "bottom")
+        precondition(PickerInputs.categoryBarPosition("sideways") == "sideways")
     }
 }

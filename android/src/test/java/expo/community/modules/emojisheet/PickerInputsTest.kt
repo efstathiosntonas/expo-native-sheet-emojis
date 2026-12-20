@@ -24,4 +24,27 @@ class PickerInputsTest {
         assertEquals(0, PickerInputs.recentLimit(Int.MIN_VALUE))
         assertEquals(30, PickerInputs.recentLimit(null))
     }
+
+    @Test
+    fun optionDefaultsApplyOnlyWhenTheValueIsMissing() {
+        assertEquals(7, PickerInputs.columns())
+        assertEquals(32f, PickerInputs.emojiSize())
+        assertEquals(30, PickerInputs.recentLimit())
+        assertEquals(true, PickerInputs.showSearch())
+        assertEquals(true, PickerInputs.showRecents())
+        assertEquals(true, PickerInputs.enableSkinTones())
+        assertEquals(true, PickerInputs.enableHaptics())
+        assertEquals(true, PickerInputs.gestureEnabled())
+        assertEquals(false, PickerInputs.enableAnimations())
+        assertEquals("top", PickerInputs.categoryBarPosition())
+
+        assertEquals(false, PickerInputs.showSearch(false))
+        assertEquals(false, PickerInputs.showRecents(false))
+        assertEquals(false, PickerInputs.enableSkinTones(false))
+        assertEquals(false, PickerInputs.enableHaptics(false))
+        assertEquals(false, PickerInputs.gestureEnabled(false))
+        assertEquals(true, PickerInputs.enableAnimations(true))
+        assertEquals("bottom", PickerInputs.categoryBarPosition("bottom"))
+        assertEquals("sideways", PickerInputs.categoryBarPosition("sideways"))
+    }
 }
