@@ -15,8 +15,6 @@ private struct EmojiDataSnapshot: Sendable {
     }
 }
 
-// MARK: - EmojiSheetUIView
-
 class EmojiSheetUIView: UIView,
     EmojiSearchBarDelegate,
     EmojiCategoryStripDelegate,
@@ -48,8 +46,6 @@ class EmojiSheetUIView: UIView,
         get { gridView.sheetGestureDelegate }
         set { gridView.sheetGestureDelegate = newValue }
     }
-
-    // MARK: - Configurable Properties
 
     var columns = PickerInputs.columns() {
         didSet {
@@ -109,7 +105,6 @@ class EmojiSheetUIView: UIView,
     }
     var excludeEmojis: Set<String> = [] {
         didSet {
-            // The legacy keycap ID excluded both # and *.
             if excludeEmojis.contains("keycap") { excludeEmojis.insert("keycap_asterisk") }
             if excludeEmojis != oldValue { rebuildLoadedSections() }
         }
@@ -120,7 +115,6 @@ class EmojiSheetUIView: UIView,
     private var currentTheme: EmojiSheetTheme = .light
     private var allSections: [EmojiSection] = []
     private var itemsByID: [String: EmojiItem] = [:]
-    // Values are normalized once at load time so search scoring only compares strings.
     private var localizedKeywords: [String: [String]] = [:]
     private var currentSearchText: String?
     private var needsSectionRebuild = false
@@ -136,14 +130,11 @@ class EmojiSheetUIView: UIView,
     private let gridView = EmojiGridView()
     private let emptyStateLabel = UILabel()
 
-    // Bottom bar mode views
     private var bottomBarBlurView: UIVisualEffectView?
     private var placementConstraints: [NSLayoutConstraint] = []
 
     private static let mountedPickers = NSHashTable<EmojiSheetUIView>.weakObjects()
     private let isModal: Bool
-
-    // MARK: - Init
 
     init(frame: CGRect = .zero, isModal: Bool = false) {
         self.isModal = isModal
@@ -184,8 +175,6 @@ class EmojiSheetUIView: UIView,
             }
         }
     }
-
-    // MARK: - Setup
 
     private func setupViews() {
         searchBar.translatesAutoresizingMaskIntoConstraints = false
@@ -244,18 +233,14 @@ class EmojiSheetUIView: UIView,
     private func configureLayout() {
         NSLayoutConstraint.deactivate(placementConstraints)
 
-        // Remove old bottom bar blur + shadow wrapper if present
         bottomBarBlurView?.superview?.removeFromSuperview()
         bottomBarBlurView = nil
 
-        // Search bar visibility
         searchBar.isHidden = !showSearch
 
         let contentTop = showSearch ? searchBar.bottomAnchor : topAnchor
         let spacing = showSearch ? LayoutConstants.searchBarBottomSpacing : LayoutConstants.searchBarTopSpacing
         if categoryBarPosition == "bottom" {
-            // Bottom bar mode: floating pill with blur at bottom
-            // Shadow wrapper (can't put shadow on clipsToBounds view)
             let shadowWrapper = UIView()
             shadowWrapper.translatesAutoresizingMaskIntoConstraints = false
             shadowWrapper.backgroundColor = .clear
@@ -272,7 +257,6 @@ class EmojiSheetUIView: UIView,
             shadowWrapper.addSubview(blurView)
             bottomBarBlurView = blurView
 
-            // Pin blur to shadow wrapper
             NSLayoutConstraint.activate([
                 blurView.topAnchor.constraint(equalTo: shadowWrapper.topAnchor),
                 blurView.leadingAnchor.constraint(equalTo: shadowWrapper.leadingAnchor),
@@ -285,7 +269,6 @@ class EmojiSheetUIView: UIView,
             categoryStrip.translatesAutoresizingMaskIntoConstraints = false
             categoryStrip.isFloating = true
 
-            // Floating pill: inset from edges, above safe area
             let pillBottom = shadowWrapper.bottomAnchor.constraint(
                 equalTo: safeAreaLayoutGuide.bottomAnchor,
                 constant: -LayoutConstants.floatingBarBottomInset)
@@ -306,12 +289,9 @@ class EmojiSheetUIView: UIView,
                 categoryStrip.topAnchor.constraint(equalTo: blurView.contentView.topAnchor),
             ]
 
-            // Bottom content inset so grid content scrolls above the floating bar
             baseGridBottomInset = LayoutConstants.categoryStripHeight
                 + LayoutConstants.floatingBarBottomInset * 2
         } else {
-            // Top bar mode (default)
-            // Make sure categoryStrip is in self (not in blur)
             if categoryStrip.superview !== self {
                 categoryStrip.removeFromSuperview()
                 addSubview(categoryStrip)
@@ -332,7 +312,6 @@ class EmojiSheetUIView: UIView,
         applyGridBottomInset()
     }
 
-    // The modal controller already sizes the picker to end at the keyboard.
     func setSheetKeyboardDocked(_ docked: Bool) {
         keyboardGridBottomInset = docked ? LayoutConstants.keyboardBottomSpacing : 0
         applyGridBottomInset()
@@ -414,10 +393,6 @@ class EmojiSheetUIView: UIView,
         }
     }
 
-    // MARK: - Data Loading (cached across instances)
-
-    // Warmup and all pickers share a task. Cancelling one picker stops
-    // its UI update without cancelling the catalog read.
     private static var cachedSnapshot: EmojiDataSnapshot?
     private static var catalogTask: Task<EmojiDataSnapshot, Never>?
     static var hasCachedData: Bool { cachedSnapshot != nil }
@@ -609,8 +584,6 @@ class EmojiSheetUIView: UIView,
         gridView.scrollToTop()
     }
 
-    // MARK: - Preferences
-
     static func clearRecents() {
         UserDefaults.standard.removeObject(forKey: EmojiRecents.key)
         for picker in mountedPickers.allObjects { picker.refreshRecents([]) }
@@ -646,8 +619,6 @@ class EmojiSheetUIView: UIView,
         }
         gridView.syncActiveSection()
     }
-
-    // MARK: - Theme
 
     private var bottomBarBlurEffect: UIBlurEffect {
         let isLight = currentTheme.backgroundColor.perceivedBrightness > 0.5
@@ -688,8 +659,6 @@ class EmojiSheetUIView: UIView,
         onThemeChanged?(currentTheme)
     }
 
-    // MARK: - EmojiSearchBarDelegate
-
     func searchBar(_ searchBar: EmojiSearchBar, didChangeText text: String) {
         let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
         rebuildSections(searchText: trimmedText.isEmpty ? nil : trimmedText)
@@ -711,13 +680,9 @@ class EmojiSheetUIView: UIView,
         }
     }
 
-    // MARK: - EmojiCategoryStripDelegate
-
     func categoryStrip(_ strip: EmojiCategoryStrip, didSelectCategoryAt index: Int) {
         gridView.scrollToSection(index)
     }
-
-    // MARK: - EmojiGridViewDelegate
 
     func gridView(_ gridView: EmojiGridView, didSelectEmoji emoji: String, item: EmojiItem, toneChanged: Bool) {
         guard canSelectEmoji?() ?? true else { return }

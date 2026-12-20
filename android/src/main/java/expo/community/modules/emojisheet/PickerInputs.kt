@@ -1,7 +1,6 @@
 package expo.community.modules.emojisheet
 
 internal object PickerInputs {
-    // GridLayoutManager allocates an array per span and requires at least one.
     fun columns(value: Int? = null): Int = value?.takeIf { it in 1..100 } ?: 7
 
     fun emojiSize(value: Float? = null): Float = value?.takeIf { it.isFinite() && it > 0 } ?: 32f

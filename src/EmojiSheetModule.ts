@@ -10,7 +10,6 @@ function flattenOptions(options: EmojiSheetPresentOptions): NativeOptions {
     ...nativeTranslations(options.translations),
   };
 
-  // Layout & behavior
   if (options.layoutDirection) flat.layoutDirection = options.layoutDirection;
   if (options.snapPoints) flat.snapPoints = options.snapPoints;
   if (options.categoryBarPosition) flat.categoryBarPosition = options.categoryBarPosition;
@@ -43,8 +42,6 @@ declare class EmojiSheetModuleType extends NativeModule<{
 const NativeEmojiSheet = requireNativeModule<EmojiSheetModuleType>('EmojiSheet');
 
 let nextPresentationId = 0;
-// Older builds send an empty event. Its owner is the oldest pending request,
-// including requests without an onOpen listener.
 const pendingPresentationIds = new Set<string>();
 
 export type { EmojiSheetResult };

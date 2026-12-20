@@ -50,7 +50,6 @@ class EmojiSearchBar: UIView, UITextFieldDelegate {
         textField.addTarget(self, action: #selector(textFieldDidChange), for: .editingChanged)
         containerView.addSubview(textField)
 
-        // Clear button (X) — hidden until text is entered
         clearButton.translatesAutoresizingMaskIntoConstraints = false
         let config = UIImage.SymbolConfiguration(pointSize: 14, weight: .medium)
         clearButton.setImage(UIImage(systemName: "xmark.circle.fill", withConfiguration: config), for: .normal)

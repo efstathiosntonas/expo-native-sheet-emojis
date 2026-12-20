@@ -1,5 +1,3 @@
-// Hoisted installs can serve multiple apps at once. Keep both generated assets
-// and AGP's merged intermediates in the consuming build, even during clean.
 if (project != rootProject && layout.buildDirectory.get().asFile == file("build")) {
     layout.buildDirectory.set(rootProject.layout.buildDirectory.dir(project.path.substring(1).replace(':', '/')))
 }
@@ -23,14 +21,10 @@ buildscript {
     }
 }
 
-// The Expo plugin sets this property even for an empty selection. Bare apps
-// without the property keep all bundled locales. Sync drops obsolete files.
 def selectedLocales = providers.gradleProperty("expoNativeSheetEmojis.searchLocales").orNull
 def emojiSheetAssets = layout.buildDirectory.dir("generated/emojiSheet/assets")
 def syncEmojiSheetAssets = tasks.register("syncEmojiSheetAssets", Sync) {
     into emojiSheetAssets
-    // Include the base catalog even when no locales were selected, and ignore
-    // translations left in the source tree by earlier plugin versions.
     from("src/main/assets") {
         exclude "translations/**"
     }

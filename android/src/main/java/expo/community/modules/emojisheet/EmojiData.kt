@@ -21,7 +21,6 @@ data class EmojiItem(
 
     fun applyingSkinTone(modifier: Int): String {
         if (toneTemplate == null || modifier !in EmojiData.skinToneModifiers) return emoji
-        // The light variant may have two modifiers, one for each person.
         return toneTemplate.replace("🏻", String(Character.toChars(modifier)))
     }
 }
@@ -139,7 +138,6 @@ object EmojiData {
             .toList()
     }
 
-    // The legacy keycap ID excluded both # and *.
     internal fun effectiveExclusions(ids: Set<String>): Set<String> =
         if ("keycap" in ids && "keycap_asterisk" !in ids) ids + "keycap_asterisk" else ids
 
@@ -151,10 +149,10 @@ object EmojiData {
     }
 
     val skinToneModifiers = listOf(
-        0x1F3FB, // Light
-        0x1F3FC, // Medium-light
-        0x1F3FD, // Medium
-        0x1F3FE, // Medium-dark
-        0x1F3FF  // Dark
+        0x1F3FB,
+        0x1F3FC,
+        0x1F3FD,
+        0x1F3FE,
+        0x1F3FF
     )
 }

@@ -182,7 +182,6 @@ class EmojiSheetModule : Module() {
         val themeString = options["theme"] as? String ?: "light"
         val density = activity.resources.displayMetrics.density
 
-        // Parse new options
         @Suppress("UNCHECKED_CAST")
         val snapPoints = (options["snapPoints"] as? List<*>)?.mapNotNull { (it as? Number)?.toDouble() } ?: listOf(0.5, 1.0)
         val columns = (options["columns"] as? Number)?.toInt() ?: PickerInputs.columns()
@@ -213,7 +212,6 @@ class EmojiSheetModule : Module() {
         fun isCurrent() = currentPresentation === presentation && presentation.result == null
 
         val pickerView = EmojiSheetUIView(activity)
-        // Apply configurable properties
         pickerView.columns = columns
         pickerView.emojiSize = emojiSize
         pickerView.showSearch = showSearch
@@ -240,7 +238,6 @@ class EmojiSheetModule : Module() {
             })
         }
 
-        // Drag handle
         val handleTargetHeight = (24 * density).toInt()
         val handleBar = View(activity).apply {
             val width = (40 * density).toInt()
@@ -272,7 +269,6 @@ class EmojiSheetModule : Module() {
             addView(handleBar)
         }
 
-        // Container
         val halfExpandedRatio = (snapPoints.firstOrNull()?.toFloat() ?: 0.5f).coerceIn(0.05f, 1f)
         val expandedRatio = maxOf(
             halfExpandedRatio,
@@ -326,7 +322,6 @@ class EmojiSheetModule : Module() {
         var hidingKeyboardForDrag = false
 
         fun updateGestureState(state: Int) {
-            // Docking the keyboard can move just the expanded stop.
             val equalStops = fullHeightOnly || (halfExpandedRatio == expandedRatio && keyboardHeight == 0)
             pickerView.sheetGestureState = pickerView.sheetGestureState.onMaterialState(state, equalStops)
         }
@@ -411,8 +406,6 @@ class EmojiSheetModule : Module() {
             pickerView.setSheetBottomLift(inset.lift)
         }
 
-        // Material applies its position after laying out the child. Also update
-        // after size changes that keep the same state (rotation, split screen).
         container.viewTreeObserver.addOnGlobalLayoutListener { updateSheetBounds() }
         ViewCompat.setOnApplyWindowInsetsListener(container) { _, insets ->
             bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
@@ -432,7 +425,6 @@ class EmojiSheetModule : Module() {
             insets
         }
 
-        // Strip ALL backgrounds from BottomSheet internals
         bottomSheet.setOnShowListener { dlg ->
             if (!isCurrent() || presentation.opened || !bottomSheet.isShowing) return@setOnShowListener
             if (activity.isFinishing || activity.isDestroyed || activity !== appContext.currentActivity) {
@@ -567,8 +559,6 @@ class EmojiSheetModule : Module() {
             .translationY(sheetView.height.toFloat())
             .setDuration(220)
             .setInterpolator(AccelerateDecelerateInterpolator())
-            // Animator listeners receive onAnimationEnd even on cancellation.
-            // A withEndAction callback would be discarded, leaving the guard set.
             .setListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
                     sheetView.animate().setListener(null)

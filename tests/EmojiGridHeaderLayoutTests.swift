@@ -1,15 +1,5 @@
 import UIKit
 
-// From the repo root on macOS with Xcode, run the UIKit checks via Mac Catalyst.
-// support="$(xcrun --sdk macosx --show-sdk-path)/System/iOSSupport"
-// xcrun --sdk macosx swiftc -target "$(uname -m)-apple-ios15.1-macabi" \
-//   -Fsystem "$support/System/Library/Frameworks" -I "$support/usr/include" -L "$support/usr/lib" \
-//   ios/EmojiGridView.swift ios/EmojiGridMetrics.swift ios/EmojiSheetTheme.swift ios/EmojiLabels.swift \
-//   ios/EmojiRecents.swift ios/EmojiSkinTonePreferences.swift ios/EmojiSkinTonePicker.swift \
-//   ios/SkinTonePopoverRules.swift ios/EmojiSheetGestures.swift ios/PickerInputs.swift \
-//   tests/EmojiGridHeaderLayoutTests.swift \
-//   -o EmojiGridHeaderLayoutTests
-// ./EmojiGridHeaderLayoutTests
 struct EmojiItem: Sendable {
     let emoji: String
     let name: String

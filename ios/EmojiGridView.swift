@@ -170,7 +170,6 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
         }
     }
 
-    // Only the leading section changes. The rest of the catalog keeps its cells and scroll position.
     func updateRecents(_ items: [EmojiItem]) -> [String]? {
         let hadRecents = sections.first?.title == "frequently_used"
         let hasRecents = !items.isEmpty
@@ -293,16 +292,12 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
         collectionView.adjustedContentInset.bottom - collectionView.contentInset.bottom
     }
 
-    // MARK: - Skin Tone Helpers
-
     private func displayEmoji(for item: EmojiItem) -> String {
         guard item.toneEnabled, let modifier = EmojiSkinTonePreferences.shared.tone(for: item.id) else {
             return item.emoji
         }
         return item.applyingSkinTone(modifier)
     }
-
-    // MARK: - UICollectionViewDataSource
 
     func numberOfSections(in collectionView: UICollectionView) -> Int {
         return sections.count
@@ -331,7 +326,6 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
             ? EmojiLabels.accessibility("skinToneHint", strings: accessibilityStrings)
             : nil
 
-        // Add long press for tone-enabled emojis
         if enableSkinTones && item.toneEnabled {
             cell.enableLongPress { [weak self, weak cell] in
                 guard let self, let cell, let path = self.collectionView.indexPath(for: cell) else { return }
@@ -361,10 +355,7 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
         return header
     }
 
-    // MARK: - UICollectionViewDelegate
-
     func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
-        // Prefetched cells may have missed refreshVisibleCells while offscreen.
         guard let cell = cell as? EmojiCell,
               sections.indices.contains(indexPath.section),
               sections[indexPath.section].data.indices.contains(indexPath.item) else { return }
@@ -404,7 +395,6 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
     func syncActiveSection() {
         guard !isScrollingProgrammatically, !sections.isEmpty, !collectionView.bounds.isEmpty else { return }
 
-        // Use a point just below the top of the visible area to determine the current section
         let probeY = collectionView.contentOffset.y + 80
         let probePoint = CGPoint(x: collectionView.bounds.midX, y: probeY)
 
@@ -437,7 +427,6 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
         }
     }
 
-    // The scroll delegate's end-drag callback doesn't distinguish a cancelled pan.
     @objc private func handlePullEnd(_ pan: UIPanGestureRecognizer) {
         guard pan.state == .ended || pan.state == .cancelled || pan.state == .failed else { return }
         if let gesture = sheetDrag.end(
@@ -458,8 +447,6 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
         isScrollingProgrammatically = false
         sheetDrag = EmojiGridDrag()
     }
-
-    // MARK: - Skin Tone Picker
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
@@ -543,8 +530,6 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
     }
 }
 
-// MARK: - Emoji Cell
-
 private class EmojiCell: UICollectionViewCell {
     private let emojiLabel = UILabel()
     var toneRevision = 0
@@ -614,8 +599,6 @@ private class EmojiCell: UICollectionViewCell {
         disableLongPress()
     }
 }
-
-// MARK: - Section Header
 
 private class SectionHeaderView: UICollectionReusableView {
     static var spansFullWidth: Bool {

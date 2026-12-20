@@ -1,7 +1,5 @@
 import Foundation
 
-// From the repository root:
-// swiftc ios/EmojiRecents.swift ios/EmojiSkinTonePreferences.swift tests/EmojiRecentsTests.swift -o EmojiRecentsTests && ./EmojiRecentsTests
 @main
 struct EmojiRecentsTests {
     @MainActor

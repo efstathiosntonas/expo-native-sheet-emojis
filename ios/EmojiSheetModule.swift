@@ -163,8 +163,6 @@ public class EmojiSheetModule: Module {
         }
     }
 
-    // MARK: - Presentation via dedicated UIWindow
-
     private func presentSheet(options: [String: Any], promise: Promise) {
         let previous = currentPresentation
         var inheritedKeyWindow: UIWindow?
@@ -196,7 +194,6 @@ public class EmojiSheetModule: Module {
 
         let themeString = options["theme"] as? String ?? "light"
 
-        // Parse new options
         let snapPoints = (options["snapPoints"] as? [Double]) ?? [0.5, 1.0]
         let columns = (options["columns"] as? Int) ?? PickerInputs.columns()
         let emojiSize: CGFloat = options["emojiSize"] as? Double ?? PickerInputs.emojiSize()
@@ -214,7 +211,6 @@ public class EmojiSheetModule: Module {
         let accessibilityStrings = options["accessibilityStrings"] as? [String: String] ?? [:]
         let excludeEmojis = Set((options["excludeEmojis"] as? [String]) ?? [])
 
-        // Create a dedicated window above the main app window
         let window = UIWindow(windowScene: windowScene)
         window.windowLevel = .normal + 1
         window.backgroundColor = .clear
@@ -222,7 +218,6 @@ public class EmojiSheetModule: Module {
             presenterWindow: presenter.viewIfLoaded?.window
         )
 
-        // Build the emoji picker
         let pickerView = EmojiSheetUIView(isModal: true)
         if let sp = options["searchPlaceholder"] as? String { pickerView.searchPlaceholder = sp }
         if let nr = options["noResultsText"] as? String { pickerView.noResultsText = nr }
@@ -296,8 +291,6 @@ public class EmojiSheetModule: Module {
         window.rootViewController = sheetVC
         window.makeKeyAndVisible()
 
-        // If data is cached, load before the entry animation (no flash).
-        // Otherwise load right after the controller is visible.
         if EmojiSheetUIView.hasCachedData {
             pickerView.loadDataAsync()
         } else {
@@ -343,8 +336,6 @@ public class EmojiSheetModule: Module {
         }
     }
 }
-
-// MARK: - Sheet VC
 
 private final class SheetViewController: UIViewController, UIGestureRecognizerDelegate, EmojiSheetGestureDelegate {
     private enum Layout {
@@ -431,7 +422,6 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
             self.applyDetentLayout()
             self.view.layoutIfNeeded()
         } completion: { [weak self] finished in
-            // A keyboard animation can interrupt entry while the sheet stays visible.
             guard let self, !self.isAnimatingDismissal,
                   finished || self.viewIfLoaded?.window?.isHidden == false else { return }
             self.onAppear?()
@@ -564,8 +554,6 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
         guard let screen = view.window?.windowScene?.screen else { return 0 }
         let frame = view.convert(endFrame, from: screen.coordinateSpace)
         let bounds = view.bounds
-        // A floating keyboard shouldn't move the entire sheet. The sheet's
-        // bottom anchor is the window edge, so docking includes the safe area.
         guard frame.maxY >= bounds.maxY - 1, frame.minX <= bounds.minX + 1,
               frame.maxX >= bounds.maxX - 1 else { return 0 }
         let overlap = bounds.intersection(frame).height
@@ -791,8 +779,6 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
 
     private func dismissKeyboardForSheetDrag() {
         guard detentBeforeSearchFocus != nil else { return }
-        // The drag owns the destination. Ending editing mustn't restore a
-        // different detent underneath the finger.
         detentBeforeSearchFocus = nil
         view.endEditing(true)
     }
@@ -802,8 +788,6 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
     }
 
     private func applyDetentLayout() {
-        // Lay out the actual viewport at each stop. Only an interactive pull
-        // below the resting position should move its bottom offscreen.
         var top = translation(for: currentDetent)
         var pull: CGFloat = 0
         switch drag {

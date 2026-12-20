@@ -54,7 +54,6 @@ class EmojiSkinTonePicker(
             background = bg
         }
 
-        // Base emoji (no tone)
         val variants = mutableListOf(item.emoji to -1)
         for (tone in EmojiData.skinToneModifiers) {
             variants.add(item.applyingSkinTone(tone) to tone)
@@ -75,7 +74,6 @@ class EmojiSkinTonePicker(
         val totalWidth = cellSize * variants.size + padding * 2
         val totalHeight = cellSize + padding * 2
 
-        // Preserve touch target sizes in narrow split-screen windows.
         val edgePadding = minOf(padding, windowWidth / 4)
         val popupWidth = minOf(totalWidth, windowWidth - edgePadding * 2)
         val content = if (popupWidth == totalWidth) container else HorizontalScrollView(context).apply {
@@ -87,7 +85,6 @@ class EmojiSkinTonePicker(
             setBackgroundDrawable(null)
         }
 
-        // Set click listeners now that popup exists
         for (i in 0 until container.childCount) {
             val (variantEmoji, toneCodePoint) = variants[i]
             (container.getChildAt(i) as View).setOnClickListener { view ->
@@ -102,7 +99,6 @@ class EmojiSkinTonePicker(
                 if (toneCodePoint != -1) {
                     saveTone(context, item.id, toneCodePoint)
                 } else {
-                    // Reset to base
                     getPrefs(context).edit().remove(item.id).apply()
                 }
                 onToneSelected(variantEmoji)
@@ -110,7 +106,6 @@ class EmojiSkinTonePicker(
             }
         }
 
-        // Use window-relative coordinates to avoid RTL xOff flip and status bar offset
         val anchorLocation = IntArray(2)
         anchorView.getLocationInWindow(anchorLocation)
         val idealLeft = anchorLocation[0] + anchorView.width / 2 - popupWidth / 2

@@ -96,7 +96,6 @@ class EmojiSearchBar(
                 super.onInitializeAccessibilityNodeInfo(host, info)
                 val fallback = EmojiLabels.searchHintFallback(editText.hint) ?: return
                 info.hintText = fallback
-                // Mirror EditText's empty state without overriding the user's query.
                 if (editText.text.isNullOrEmpty()) {
                     info.text = fallback
                     info.isShowingHintText = true
@@ -104,7 +103,6 @@ class EmojiSearchBar(
             }
         })
 
-        // Add the clear button after the EditText so it stays on top and wins taps.
         clearButton = TextView(context).apply {
             text = "\u2715"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, EmojiSearchBarMetrics.CLEAR_GLYPH_SP)
@@ -186,13 +184,11 @@ class EmojiSearchBar(
 
     fun clearSearch() {
         editText.text.clear()
-        // The text watcher may have just scheduled a debounce for this same reset.
         handler.removeCallbacks(submitSearch)
         onSearchChanged("")
     }
 
     fun reset() {
-        // Removing the editor does not automatically close the IME on Android.
         if (editText.hasFocus()) {
             context.getSystemService(InputMethodManager::class.java)
                 ?.hideSoftInputFromWindow(editText.windowToken, 0)

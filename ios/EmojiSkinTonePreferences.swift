@@ -43,7 +43,6 @@ final class EmojiSkinTonePreferences {
 
     func save(_ modifier: String?, for id: String) -> Bool {
         let key = Self.key(for: id)
-        // Even a repeated choice must survive a clear that started before the tap.
         if clearGeneration > 0 { selectedAfterClear[key] = clearGeneration }
         guard tone(for: id) != modifier else { return false }
         if let modifier {

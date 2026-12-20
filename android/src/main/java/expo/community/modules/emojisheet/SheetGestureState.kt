@@ -7,11 +7,9 @@ internal enum class SheetGestureState {
 
     val acceptsInput: Boolean get() = this != CLOSING
 
-    // Decide on DOWN, before Material gets a chance to intercept the first MOVE.
     fun protectsGridTouch(startedAtTop: Boolean): Boolean = this == EXPANDED || !startedAtTop
 
     fun onMaterialState(state: Int, equalStops: Boolean): SheetGestureState {
-        // A late settle callback must not re-enable input during dismissal.
         if (this == CLOSING) return CLOSING
         return when (state) {
             BottomSheetBehavior.STATE_EXPANDED -> EXPANDED

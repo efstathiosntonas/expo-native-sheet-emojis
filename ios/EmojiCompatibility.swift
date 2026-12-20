@@ -1,7 +1,6 @@
 import Foundation
 
 extension OperatingSystemVersion {
-    // iOS release cutoffs, newest first. Source: https://emojipedia.org/apple
     var maxSupportedEmojiVersion: Double {
         let version = (majorVersion, minorVersion)
         if version >= (18, 4) { return 16.0 }

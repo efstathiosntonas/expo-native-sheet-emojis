@@ -15,7 +15,6 @@ class EmojiSheetContentView(
     appContext: AppContext
 ) : ExpoView(context, appContext) {
 
-    // Let native child requests (async load, scrolling, search) relayout within Yoga's bounds.
     override val shouldUseAndroidLayout = true
 
     private val onEmojiSelected by EventDispatcher()
@@ -37,15 +36,11 @@ class EmojiSheetContentView(
 
     private var attachmentId: String? = null
     private val mainHandler = Handler(Looper.getMainLooper())
-    // A transient detach (layout reparenting, brief clipping) is followed by a
-    // reattach on the same or next loop. Defer the dismiss one loop and skip it if
-    // the view came back, so onDismiss fires only when the view stays detached.
     private val emitDismissIfStillDetached = Runnable {
         val id = attachmentId ?: return@Runnable
         if (isAttachedToWindow) return@Runnable
         attachmentId = null
         val event = mapOf("attachmentId" to id)
-        // Fabric may already have removed the view's event target.
         appContext.registry.getModule("EmojiSheet")?.sendEvent("onEmojiSheetViewDismissed", event)
         onDismiss(event)
     }

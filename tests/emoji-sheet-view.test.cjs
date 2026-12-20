@@ -11,7 +11,6 @@ const ts = require('typescript');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-// Use real React commits and control only the events dispatched by the Expo host view.
 const filename = require.resolve('../src/EmojiSheetView.tsx');
 const { outputText } = ts.transpileModule(readFileSync(filename, 'utf8'), {
   compilerOptions: {
@@ -105,8 +104,6 @@ test('deleting a hidden view uses the most recent committed handler', async () =
   });
   assert.deepEqual(calls, []);
   await view.unmount();
-  // React skips insertion cleanup when deleting an already hidden Activity.
-  // Native detach can still reach the module after Fabric drops its view target.
   events.emit('onEmojiSheetViewDismissed', attachment);
   assert.deepEqual(calls, ['hidden']);
   native.onDismiss({ nativeEvent: attachment });

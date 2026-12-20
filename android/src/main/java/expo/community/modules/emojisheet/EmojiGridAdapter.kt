@@ -32,7 +32,6 @@ class EmojiGridAdapter(
     private var enableAnimations: Boolean = PickerInputs.enableAnimations()
 
     fun configureCells(size: Float, skinTones: Boolean, haptics: Boolean, animations: Boolean) {
-        // Tap animations read the flag at click time. The other options also affect bound views.
         enableAnimations = animations
         if (emojiTextSize == size && enableSkinTones == skinTones && enableHaptics == haptics) return
         emojiTextSize = size
@@ -70,7 +69,6 @@ class EmojiGridAdapter(
         return (items.getOrNull(position) as? ListItem.Emoji)?.entry
     }
 
-    // The builder transfers ownership. Only this adapter may change the Recents prefix.
     fun setItems(newItems: MutableList<ListItem>, sections: List<Int>) {
         items = newItems
         sectionPositions = sections
@@ -93,7 +91,6 @@ class EmojiGridAdapter(
         return item.applyingSkinTone(tone)
     }
 
-    // Recents are always a prefix. Keep the remaining rows bound and shift only their header offsets.
     fun updateRecents(header: ListItem.Header, entries: List<EmojiItem>): Boolean {
         val oldSize = if ((items.firstOrNull() as? ListItem.Header)?.categoryKey == header.categoryKey) {
             sectionPositions.getOrNull(1) ?: items.size
@@ -211,7 +208,6 @@ class EmojiGridAdapter(
             }
             is ListItem.Emoji -> {
                 val h = holder as EmojiVH
-                // Cancel any in-flight animation from a previous binding to prevent stale end-actions on recycled views
                 h.container.animate().cancel()
                 h.container.scaleX = 1f
                 h.container.scaleY = 1f
@@ -227,7 +223,6 @@ class EmojiGridAdapter(
                         h.container.layoutParams = params
                     }
                 }
-                // Prevent theme text color from washing out color emojis
                 h.textView.setTextColor(Color.BLACK)
                 h.textView.alpha = 1.0f
                 val toneEnabled = item.entry.toneEnabled && enableSkinTones

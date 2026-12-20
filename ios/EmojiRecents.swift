@@ -27,12 +27,10 @@ struct EmojiRecents {
         }
     }
 
-    // Order once for all mounted pickers. Each picker has its own catalog, exclusions and limit.
     func orderedIDs() -> [String] {
         var entries: [(id: String, time: TimeInterval)] = []
         for (id, value) in records {
             guard let record = value as? [String: Any] else { continue }
-            // Use the old day stamp only for legacy entries with no absolute timestamp.
             let timestamp = record["timestamp"] as? TimeInterval ?? record["dayStamp"] as? TimeInterval ?? 0
             entries.append((id, timestamp))
         }
@@ -56,7 +54,6 @@ struct EmojiRecents {
     static func adjustedOffset(
         _ offset: CGFloat, heightChange: CGFloat, viewingRecents: Bool, minimum: CGFloat, maximum: CGFloat
     ) -> CGFloat {
-        // A shrinking prefix can expose the first catalog rows even while its last row is visible.
         let shift = offset > minimum && (!viewingRecents || heightChange < 0) ? heightChange : 0
         return max(minimum, min(offset + shift, maximum))
     }
