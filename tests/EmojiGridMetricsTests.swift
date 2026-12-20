@@ -20,6 +20,12 @@ enum EmojiGridMetricsTests {
                 contentHeight: content, viewportHeight: viewport
             )
         }
+        precondition(EmojiGridMetrics.headerTitleInset(fullWidthHeader: false) == EmojiGridMetrics.headerTitlePadding)
+        precondition(
+            EmojiGridMetrics.headerTitleInset(fullWidthHeader: true)
+                == EmojiGridMetrics.sectionHorizontalInset + EmojiGridMetrics.headerTitleInset(fullWidthHeader: false)
+        )
+
         let headerAndInset = EmojiGridMetrics.headerHeight + EmojiGridMetrics.sectionTopInset
         precondition(offset(headerAndInset) == 0)
         precondition(offset(1000) == 1000 - headerAndInset)

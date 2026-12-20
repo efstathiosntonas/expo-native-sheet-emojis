@@ -7,6 +7,11 @@ enum EmojiGridMetrics {
     static let sectionTopInset: CGFloat = 4
     static let sectionBottomInset: CGFloat = 12
     static let sectionHorizontalInset: CGFloat = 8
+    static let headerTitlePadding: CGFloat = 4
+
+    static func headerTitleInset(fullWidthHeader: Bool) -> CGFloat {
+        fullWidthHeader ? sectionHorizontalInset + headerTitlePadding : headerTitlePadding
+    }
 
     static func cellHeight(for emojiSize: CGFloat) -> CGFloat {
         max(minimumCellHeight, (emojiSize * cellHeightRatio).rounded(.up))
