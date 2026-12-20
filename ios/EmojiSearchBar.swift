@@ -161,6 +161,8 @@ class EmojiSearchBar: UIView, UITextFieldDelegate {
     }
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+        if debounceTimer?.isValid == true { debounceTimer?.fire() }
+        debounceTimer = nil
         textField.resignFirstResponder()
         return true
     }

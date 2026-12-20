@@ -118,9 +118,6 @@ class EmojiSheetUIView: UIView,
     private var currentSearchText: String?
     private var loadTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
-    // Search work is cancellable. The generation counter remains as a lightweight
-    // secondary guard so stale results never apply after a newer query wins.
-    private var searchGeneration: Int = 0
     private var baseGridBottomInset: CGFloat = 0
     private var keyboardGridBottomInset: CGFloat = 0
     private var keyboardFrameInScreen: CGRect?
@@ -480,7 +477,7 @@ class EmojiSheetUIView: UIView,
               let dict = try? JSONSerialization.jsonObject(with: data) as? [String: [String]]
         else { return }
         for (key, value) in dict {
-            let normalized = normalizedSearchKeywords(value)
+            let normalized = EmojiSearch.normalizedKeywords(value)
             guard !normalized.isEmpty else { continue }
 
             if var existing = merged[key] {
@@ -536,16 +533,14 @@ class EmojiSheetUIView: UIView,
                 }
                 let emojiVersion = Double(v) ?? 0
                 guard emojiVersion <= maxVersion else { return nil }
-                let normalizedName = normalizeSearchText(name)
                 let toneVersion = item["toneVersion"] as? Double ?? emojiVersion
                 return EmojiItem(
                     emoji: emoji,
                     name: name,
                     toneTemplate: toneVersion <= maxVersion ? item["toneTemplate"] as? String : nil,
                     id: id,
-                    normalizedName: normalizedName,
-                    transliteratedName: transliteration(of: name, normalized: normalizedName),
-                    normalizedKeywords: normalizedSearchKeywords(keywords)
+                    normalizedName: EmojiSearch.normalize(name),
+                    normalizedKeywords: EmojiSearch.normalizedKeywords(keywords)
                 )
             }
             return EmojiSection(title: title, data: emojis)
@@ -575,7 +570,6 @@ class EmojiSheetUIView: UIView,
         searchTask?.cancel()
 
         guard let search = searchText, !search.isEmpty else {
-            searchGeneration += 1
             emptyStateLabel.isHidden = true
             gridView.isHidden = false
             var sections: [EmojiSection] = []
@@ -600,25 +594,22 @@ class EmojiSheetUIView: UIView,
         gridView.updateSections([], categoryNames: mergedCategoryNames)
         gridView.scrollToTop()
 
-        searchGeneration += 1
-        let generation = searchGeneration
         let sections = filteredAllSections
         let keywords = localizedKeywords
 
-        searchTask = Task.detached(priority: .userInitiated) { [weak self, sections, keywords, search, generation] in
-            let normalized = Self.normalizeSearchText(search)
-            let searchVariants = [normalized, Self.transliteration(of: search, normalized: normalized)]
-                .compactMap { $0 }.filter { !$0.isEmpty }
+        searchTask = Task.detached(priority: .userInitiated) { [weak self, sections, keywords, search] in
+            let query = EmojiSearch.normalize(search)
             var scored: [(item: EmojiItem, score: Int)] = []
 
             for section in sections {
                 if Task.isCancelled { return }
                 for item in section.data {
                     if Task.isCancelled { return }
-                    let score = Self.relevanceScore(
-                        item: item,
-                        searchVariants: searchVariants,
-                        localizedKeywords: keywords
+                    let score = EmojiSearch.score(
+                        name: item.normalizedName,
+                        keywords: item.normalizedKeywords,
+                        localizedKeywords: EmojiSearch.localizedKeywords(for: item.emoji, in: keywords),
+                        query: query
                     )
                     if score > 0 {
                         scored.append((item, score))
@@ -630,71 +621,17 @@ class EmojiSheetUIView: UIView,
             scored.sort { $0.score > $1.score }
             let matchedItems = scored.map { $0.item }
             guard !Task.isCancelled else { return }
-            await self?.displaySearchResults(matchedItems, generation: generation)
+            await self?.displaySearchResults(matchedItems)
         }
     }
 
-    private func displaySearchResults(_ items: [EmojiItem], generation: Int) {
-        guard !Task.isCancelled, generation == searchGeneration else { return }
+    private func displaySearchResults(_ items: [EmojiItem]) {
+        guard !Task.isCancelled else { return }
         let sections = items.isEmpty ? [] : [EmojiSection(title: "search_results", data: items)]
         emptyStateLabel.isHidden = !items.isEmpty
         gridView.isHidden = items.isEmpty
         gridView.updateSections(sections, categoryNames: mergedCategoryNames)
         gridView.scrollToTop()
-    }
-
-    nonisolated private static func localizedKeywordsForEmoji(_ emoji: String, in dict: [String: [String]]) -> [String] {
-        if let kw = dict[emoji] { return kw }
-        let stripped = String(emoji.unicodeScalars.filter { $0.value != 0xFE0E && $0.value != 0xFE0F })
-        if stripped != emoji, let kw = dict[stripped] { return kw }
-        return []
-    }
-
-    // Relevance scoring for search results:
-    // 100 = exact name match, 90 = name starts with, 80 = exact keyword,
-    // 70 = keyword starts with, 50 = name contains, 30 = keyword contains,
-    // 10 = localized keyword contains. Returns 0 for no match.
-    nonisolated private static func relevanceScore(
-        item: EmojiItem,
-        searchVariants: [String],
-        localizedKeywords: [String: [String]]
-    ) -> Int {
-        // Check name
-        for variant in searchVariants {
-            if item.normalizedName == variant { return 100 }
-            if item.normalizedName.hasPrefix(variant) { return 90 }
-        }
-
-        // Check built-in keywords
-        var bestScore = 0
-        for kwNorm in item.normalizedKeywords {
-            for variant in searchVariants {
-                if kwNorm == variant { bestScore = max(bestScore, 80) }
-                else if kwNorm.hasPrefix(variant) { bestScore = max(bestScore, 70) }
-                else if kwNorm.contains(variant) { bestScore = max(bestScore, 30) }
-            }
-            if bestScore >= 80 { break }
-        }
-
-        // Check name contains (lower priority than keyword exact/startsWith)
-        if bestScore < 50 {
-            for variant in searchVariants {
-                if item.normalizedName.contains(variant) { bestScore = max(bestScore, 50) }
-            }
-        }
-
-        if bestScore > 0 { return bestScore }
-
-        // Check localized keywords
-        let localKw = Self.localizedKeywordsForEmoji(item.emoji, in: localizedKeywords)
-        for kwNorm in localKw {
-            if searchVariants.contains(where: { kwNorm.contains($0) }) { return 10 }
-        }
-
-        // Transliteration fallback for non-Latin scripts
-        if let name = item.transliteratedName, searchVariants.contains(where: { name.contains($0) }) { return 5 }
-
-        return 0
     }
 
     // MARK: - Preferences
@@ -733,33 +670,6 @@ class EmojiSheetUIView: UIView,
             categoryStrip.updateCategories(keys)
         }
         gridView.syncActiveSection()
-    }
-
-    nonisolated private static func normalizeSearchText(_ text: String) -> String {
-        text
-            .precomposedStringWithCompatibilityMapping
-            .folding(
-                options: [.diacriticInsensitive, .caseInsensitive, .widthInsensitive],
-                locale: .current
-            )
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased(with: .current)
-    }
-
-    nonisolated private static func transliteration(of text: String, normalized: String) -> String? {
-        guard let latin = text.applyingTransform(.toLatin, reverse: false), latin != text else { return nil }
-        let variant = normalizeSearchText(latin)
-        return variant.isEmpty || variant == normalized ? nil : variant
-    }
-
-    nonisolated private static func normalizedSearchKeywords(_ keywords: [String]) -> [String] {
-        Array(
-            Set(
-                keywords
-                    .map(normalizeSearchText)
-                    .filter { !$0.isEmpty }
-            )
-        )
     }
 
     // MARK: - Theme

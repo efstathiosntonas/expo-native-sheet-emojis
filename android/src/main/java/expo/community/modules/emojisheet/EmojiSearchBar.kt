@@ -10,6 +10,7 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -115,6 +116,14 @@ class EmojiSearchBar(
             onFocusChanged?.invoke(hasFocus)
         }
 
+        editText.setOnEditorActionListener { _, actionId, event ->
+            if (actionId != EditorInfo.IME_ACTION_SEARCH && event?.keyCode != KeyEvent.KEYCODE_ENTER) {
+                return@setOnEditorActionListener false
+            }
+            if (event == null || event.action == KeyEvent.ACTION_DOWN) submitNow()
+            true
+        }
+
         editText.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
@@ -152,6 +161,14 @@ class EmojiSearchBar(
 
     fun setHint(text: String?) {
         editText.hint = text ?: EmojiLabels.DEFAULT_SEARCH_HINT
+    }
+
+    private fun submitNow() {
+        handler.removeCallbacks(submitSearch)
+        onSearchChanged(query)
+        context.getSystemService(InputMethodManager::class.java)
+            ?.hideSoftInputFromWindow(editText.windowToken, 0)
+        editText.clearFocus()
     }
 
     fun clearSearch() {

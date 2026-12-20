@@ -741,17 +741,12 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         }
     }
 
-    // Search runs on a cancellable coroutine job. The generation counter remains
-    // as a small secondary guard so stale results cannot apply after a newer query.
-    private var searchGeneration = 0
-
     private fun onSearch(query: String) {
         val trimmedQuery = query.trim()
         currentSearchQuery = trimmedQuery
         updateCategoryBarVisibility()
         searchJob?.cancel()
         if (trimmedQuery.isEmpty()) {
-            searchGeneration += 1
             isSearchActive = false
             emptyStateLabel.visibility = View.GONE
             recyclerView.visibility = View.VISIBLE
@@ -767,7 +762,6 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         setGridItems(mutableListOf(), emptyList())
         recyclerView.scrollToPosition(0)
 
-        val generation = ++searchGeneration
         val categories = allCategories
         val keywords = localizedKeywords
 
@@ -775,7 +769,7 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         val header = EmojiGridAdapter.ListItem.Header(EmojiData.displayName("search_results", categoryNames), "search_results")
         searchJob = viewScope.launch {
             val results = withContext(Dispatchers.Default) {
-                val normalizedQueryVariants = EmojiData.normalizedSearchVariants(trimmedQuery)
+                val normalizedQuery = EmojiData.normalizeSearchText(trimmedQuery)
                 val scored = mutableListOf<Pair<EmojiGridAdapter.ListItem.Emoji, Int>>()
 
                 for (cat in categories) {
@@ -783,7 +777,9 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
                     for (emoji in cat.data) {
                         currentCoroutineContext().ensureActive()
                         if (emoji.id in exclude) continue
-                        val score = relevanceScore(emoji, normalizedQueryVariants, keywords)
+                        val score = EmojiSearch.score(emoji.normalizedName, emoji.normalizedKeywords, normalizedQuery) {
+                            EmojiSearch.localizedKeywords(emoji.emoji, keywords)
+                        }
                         if (score > 0) {
                             scored.add(EmojiGridAdapter.ListItem.Emoji(emoji) to score)
                         }
@@ -795,8 +791,6 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
                 if (scored.isNotEmpty()) rows.add(header)
                 scored.mapTo(rows) { it.first }
             }
-
-            if (generation != searchGeneration) return@launch
 
             emptyStateLabel.visibility = if (results.isNotEmpty()) View.GONE else View.VISIBLE
             recyclerView.visibility = if (results.isNotEmpty()) View.VISIBLE else View.GONE
@@ -880,57 +874,6 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     private fun refreshSkinTones(snapshot: Map<String, *>) {
         tonePopup?.dismiss()
         gridAdapter.updateTones(snapshot)
-    }
-
-    private fun stripVariationSelectors(emoji: String): String {
-        return emoji.filter { it.code != 0xFE0E && it.code != 0xFE0F }
-    }
-
-    // Relevance scoring for search results:
-    // 100 = exact name match, 90 = name starts with, 80 = exact keyword,
-    // 70 = keyword starts with, 50 = name contains, 30 = keyword contains,
-    // 10 = localized keyword contains. Returns 0 for no match.
-    private fun relevanceScore(
-        emoji: EmojiItem,
-        queryVariants: Set<String>,
-        localizedKeywords: Map<String, List<String>>
-    ): Int {
-        // Check name
-        for (variant in queryVariants) {
-            if (emoji.normalizedName == variant) return 100
-            if (emoji.normalizedName.startsWith(variant)) return 90
-        }
-
-        // Check built-in keywords
-        var bestScore = 0
-        for (kwNorm in emoji.normalizedKeywords) {
-            for (variant in queryVariants) {
-                if (kwNorm == variant) bestScore = maxOf(bestScore, 80)
-                else if (kwNorm.startsWith(variant)) bestScore = maxOf(bestScore, 70)
-                else if (kwNorm.contains(variant)) bestScore = maxOf(bestScore, 30)
-            }
-            if (bestScore >= 80) break
-        }
-
-        // Check name contains (lower priority than keyword exact/startsWith)
-        if (bestScore < 50) {
-            for (variant in queryVariants) {
-                if (emoji.normalizedName.contains(variant)) bestScore = maxOf(bestScore, 50)
-            }
-        }
-
-        if (bestScore > 0) return bestScore
-
-        // Check localized keywords
-        val localKw = localizedKeywords[emoji.emoji]
-            ?: localizedKeywords[stripVariationSelectors(emoji.emoji)]
-        if (localKw != null) {
-            for (kw in localKw) {
-                if (queryVariants.any { kw.contains(it) }) return 10
-            }
-        }
-
-        return 0
     }
 
     override fun onDetachedFromWindow() {
