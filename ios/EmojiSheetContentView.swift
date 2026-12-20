@@ -29,7 +29,7 @@ struct EmojiSection: Sendable {
 
 // MARK: - Content View (ExpoView wrapper)
 
-class EmojiSheetContentView: ExpoView, EmojiSheetUIViewDelegate {
+class EmojiSheetContentView: ExpoView {
     let onEmojiSelected = EventDispatcher()
     let onDismiss = EventDispatcher()
     let onOpen = EventDispatcher()
@@ -40,7 +40,9 @@ class EmojiSheetContentView: ExpoView, EmojiSheetUIViewDelegate {
     required init(appContext: AppContext? = nil) {
         super.init(appContext: appContext)
         pickerView.translatesAutoresizingMaskIntoConstraints = false
-        pickerView.delegate = self
+        pickerView.onEmojiSelected = { [weak self] data in
+            self?.onEmojiSelected(data)
+        }
         addSubview(pickerView)
         NSLayoutConstraint.activate([
             pickerView.topAnchor.constraint(equalTo: topAnchor),
@@ -140,11 +142,5 @@ class EmojiSheetContentView: ExpoView, EmojiSheetUIViewDelegate {
 
     func updateExcludeEmojis(_ ids: [String]) {
         pickerView.excludeEmojis = Set(ids)
-    }
-
-    // MARK: - EmojiSheetUIViewDelegate
-
-    func emojiSheetView(_ view: EmojiSheetUIView, didSelectEmoji data: [String: Any]) {
-        onEmojiSelected(data)
     }
 }
