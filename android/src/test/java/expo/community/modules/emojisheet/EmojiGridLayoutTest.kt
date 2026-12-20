@@ -9,7 +9,7 @@ class EmojiGridLayoutTest {
     @Test
     fun rebuildingSyncsTheNewSectionAtTheSameVisiblePositionAfterLayout() {
         var firstVisible = 0
-        var selected = 1 // The strip preserved Smileys by key when Recents was inserted.
+        var selected = 1
         var headers = listOf(0, 3, 10)
         val sync = GridCategorySync { selected = headers.categoryIndexAt(firstVisible) }
         sync.onRebuild()
@@ -40,7 +40,6 @@ class EmojiGridLayoutTest {
 
         sync.onTabScroll()
         sync.onRebuild()
-        // Clearing search schedules a jump to the beginning before layout.
         firstVisible = 0
         sync.onLayout()
         assertEquals(0, selected)

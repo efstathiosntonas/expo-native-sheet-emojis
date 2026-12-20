@@ -17,8 +17,6 @@ type EmojiSheetPluginProps = {
 const packageRoot = fs.realpathSync(path.resolve(__dirname, '../..'));
 const packageName = 'expo-native-sheet-emojis';
 const legacyDir = `../node_modules/${packageName}/translations`;
-// Previously persisted package paths can outlive a pnpm store version or a
-// change in hoisting. Match only installs under an app ancestor's node_modules.
 const installedDir =
   /^(?:\.\.\/)+node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?expo-native-sheet-emojis\/translations$/;
 const localeProperty = 'expoNativeSheetEmojis.searchLocales';
@@ -34,8 +32,6 @@ function referenceId(reference: Reference) {
   return typeof reference === 'string' ? reference : reference.value;
 }
 
-// Node resolves pnpm links to a versioned store. Persist the nearest stable
-// package path that actually resolves to this copy of the plugin.
 function installedPackage(projectRoot: string) {
   for (let dir = projectRoot; ; dir = path.dirname(dir)) {
     const candidate = path.join(dir, 'node_modules', packageName);
@@ -90,8 +86,6 @@ function addTranslation(project: XcodeProject, filepath: string) {
   return project.addFile(filepath, group, { sourceTree: 'SOURCE_ROOT' }).fileRef;
 }
 
-// A build file can appear in more than one phase, and several build files can
-// share the same reference. Only prune the objects we actually unlinked.
 function pruneResources(project: XcodeProject, staleBuilds: Set<string>) {
   if (!staleBuilds.size) return;
   const objects = project.hash.project.objects;
@@ -125,8 +119,6 @@ function pruneResources(project: XcodeProject, staleBuilds: Set<string>) {
   }
 }
 
-// The old plugin put the app-local package path in Resources on the first
-// target, even when that target was an extension.
 function legacyExtension(project: XcodeProject) {
   const first = project.getFirstProject().firstProject.targets[0];
   const target = first && project.pbxNativeTargetSection()[referenceId(first)];
@@ -186,8 +178,6 @@ function reconcileResources(
     });
   }
 
-  // Expo's group helper de-duplicates by basename. Link by exact path instead
-  // so unrelated files can coexist and a moved or shared reference is reused.
   const byPath = new Map([...managed].map(([id, filepath]) => [filepath, id]));
   for (const filepath of requested) {
     if (!appPhase) break;
@@ -211,8 +201,6 @@ function availableLocales() {
   );
 }
 
-// Expo composes mods in reverse. Register once per mod chain so an automatic
-// registration never overwrites an explicit selection (including []).
 const selections = new WeakMap<ModConfig, { locales: string[] }>();
 const withEmojiSheet: ConfigPlugin<EmojiSheetPluginProps | void> = (
   config: ExportedConfig,

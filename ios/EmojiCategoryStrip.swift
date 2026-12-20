@@ -145,8 +145,6 @@ class EmojiCategoryStrip: UIView, UICollectionViewDataSource, UICollectionViewDe
         )
     }
 
-    // MARK: - UICollectionViewDataSource
-
     func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
         return categoryKeys.count
     }
@@ -166,8 +164,6 @@ class EmojiCategoryStrip: UIView, UICollectionViewDataSource, UICollectionViewDe
         return cell
     }
 
-    // MARK: - UICollectionViewDelegateFlowLayout
-
     func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
         let width = collectionView.bounds.width / CGFloat(categoryKeys.count)
         return CGSize(width: max(width, 36), height: collectionView.bounds.height)
@@ -179,8 +175,6 @@ class EmojiCategoryStrip: UIView, UICollectionViewDataSource, UICollectionViewDe
         delegate?.categoryStrip(self, didSelectCategoryAt: indexPath.item)
     }
 }
-
-// MARK: - Category Cell
 
 private class CategoryCell: UICollectionViewCell {
     private let circleView = UIView()

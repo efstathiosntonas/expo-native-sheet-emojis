@@ -1,6 +1,5 @@
 import Foundation
 
-// swiftc ios/EmojiSheetGestures.swift tests/EmojiSheetGestureTests.swift -o .gesture-tests && ./.gesture-tests
 @main
 struct EmojiSheetGestureTests {
     static func main() {

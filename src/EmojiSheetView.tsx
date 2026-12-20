@@ -56,13 +56,10 @@ export default function EmojiSheetView({
     dismiss?.();
   }, []);
 
-  // Unlike layout effects, insertion effects survive Activity and Suspense hides.
   React.useInsertionEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
-      // Fabric may drop the native detach event. Let the commit finish before
-      // invoking a handler that could schedule an update.
       const current = attachment.current;
       if (current) queueMicrotask(() => notifyDismiss(current.id));
     };
@@ -96,8 +93,6 @@ export default function EmojiSheetView({
           if (previous.id === id) return;
           notifyDismiss(previous.id);
         }
-        // Deleting an already hidden Activity can skip even insertion cleanup.
-        // New native builds also report the detach independently of Fabric.
         const subscription = id
           ? viewEvents.addListener('onEmojiSheetViewDismissed', ({ attachmentId }) =>
               notifyDismiss(attachmentId)

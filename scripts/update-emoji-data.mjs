@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 
-// Refresh tone variants in the manually maintained iOS catalog, then sync Android.
-// Usage: node scripts/update-emoji-data.mjs [local path to Unicode 16 emoji-test.txt]
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
@@ -18,7 +16,6 @@ async function downloadSource() {
 }
 
 const text = process.argv[2] ? readFileSync(process.argv[2], 'utf8') : await downloadSource();
-// A missing light variant would silently disable that emoji's entire set of tones.
 const digest = createHash('sha256').update(text.replaceAll('\r\n', '\n')).digest('hex');
 assert.equal(digest, sourceSha256, 'Incomplete or modified Unicode 16.0 emoji-test.txt');
 
@@ -30,7 +27,6 @@ for (const line of text.split('\n')) {
   if (!match) continue;
   const [, glyph, version] = match;
   versions.set(glyph, version);
-  // One selector applies the same tone to all people in the sequence.
   if (!glyph.includes('🏻')) continue;
   const base = glyph.replaceAll('🏻', '');
   if (/\p{Emoji_Modifier}/u.test(base)) continue;
@@ -45,7 +41,6 @@ for (const item of catalog.flatMap((section) => section.data)) {
   delete item.toneVersion;
   if (!template) continue;
 
-  // Verify every derived choice against Unicode before shipping a single template.
   const minimum = Math.max(
     ...modifiers.map((modifier) => {
       const variant = template.replaceAll('🏻', modifier);

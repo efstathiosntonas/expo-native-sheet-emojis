@@ -1,4 +1,3 @@
-// Compile with the Android module's PickerInputs.kt and run the resulting jar.
 package expo.community.modules.emojisheet
 
 fun main() {

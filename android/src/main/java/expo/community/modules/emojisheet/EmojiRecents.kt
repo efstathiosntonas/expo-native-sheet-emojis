@@ -31,7 +31,6 @@ internal object EmojiRecents {
                     timestamp = (value as? Number)?.toLong() ?: continue
                 }
                 key.endsWith(LEGACY_COUNT_SUFFIX) -> {
-                    // Older installations discovered records by count, even without a timestamp.
                     id = key.removeSuffix(LEGACY_COUNT_SUFFIX)
                     if (timeKey(id) in history) continue
                     timestamp = (history[id + "_day"] as? Number)?.toLong() ?: 0L

@@ -1,8 +1,5 @@
 #!/usr/bin/env node
 
-// CLDR 48 matches the Unicode 16 catalog and its previously published translations.
-// npm install --prefix /tmp/emoji-cldr --ignore-scripts cldr-annotations-full@48.0.0 cldr-annotations-derived-full@48.0.0
-// node scripts/build-emoji-translations.mjs /tmp/emoji-cldr/node_modules
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,7 +38,6 @@ export const SUPPORTED_LOCALES = [
   'zh',
 ];
 
-// Match the fallback in both native pickers, while emitting their exact catalog key.
 function stripSelectors(emoji) {
   return emoji.replace(/[\uFE0E\uFE0F]/g, '');
 }
@@ -92,7 +88,6 @@ export function buildLocale(catalog, locale, packages) {
       const emoji = catalog.get(stripSelectors(source));
       if (!emoji) continue;
       const terms = keywords.get(emoji) ?? new Set();
-      // Derived flag keywords often contain only "flag". The name contains the country.
       const lists = entries === derived ? [entry.default, entry.tts ?? []] : [entry.default];
       for (const list of lists) {
         if (!Array.isArray(list) || !list.every(term => typeof term === 'string' && term.trim())) {
@@ -104,7 +99,6 @@ export function buildLocale(catalog, locale, packages) {
     }
   }
 
-  // CLDR 48 does not supply these Swedish keycap annotations.
   const optional = locale === 'sv' ? ['#️⃣', '*️⃣', '🔟'] : [];
   const missing = [...catalog.values()].filter(emoji => !keywords.has(emoji) && !optional.includes(emoji));
   if (missing.length) throw new Error('Missing CLDR keywords for ' + locale + ' ' + missing.join(' '));

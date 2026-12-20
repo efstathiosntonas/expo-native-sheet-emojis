@@ -2,7 +2,6 @@ import UIKit
 
 private final class ToneScrollView: UIScrollView {
     override func touchesShouldCancel(in view: UIView) -> Bool {
-        // A drag can start on any choice, including the buttons at either edge.
         if view is UIButton { return true }
         return super.touchesShouldCancel(in: view)
     }
@@ -69,12 +68,10 @@ class EmojiSkinTonePicker: UIView {
             stackView.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -4),
         ])
 
-        // Base emoji (no modifier)
         let baseButton = createButton(emoji: item.emoji, tag: 0)
         stackView.addArrangedSubview(baseButton)
         buttons.append(baseButton)
 
-        // Skin tone variants
         for (index, modifier) in EmojiItem.skinToneModifiers.enumerated() {
             let toned = item.applyingSkinTone(modifier)
             let button = createButton(emoji: toned, tag: index + 1)
@@ -118,7 +115,6 @@ class EmojiSkinTonePicker: UIView {
         }
         let tag = sender.tag
         if tag == 0 {
-            // Base emoji, no modifier
             onEmojiSelected?(item.emoji, nil)
         } else {
             let modifier = EmojiItem.skinToneModifiers[tag - 1]

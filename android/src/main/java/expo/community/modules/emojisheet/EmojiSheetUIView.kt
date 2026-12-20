@@ -92,9 +92,6 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
                     val keywords = loadAllKeywords(context)
                     Catalog(categories, keywords).also { cachedData = it }
                 } catch (e: Exception) {
-                    // Degrade to an empty data set instead of throwing an uncaught
-                    // coroutine exception (which would crash the app). Not cached, so a
-                    // later attempt can still succeed. Mirrors iOS, which returns [].
                     android.util.Log.e("EmojiSheet", "Failed to load emoji data", e)
                     Catalog(emptyList(), emptyMap())
                 }
@@ -123,7 +120,6 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     var onEmojiSelected: ((Map<String, Any>) -> Unit)? = null
     var canSelectEmoji: (() -> Boolean)? = null
     var onSearchFocused: ((Boolean) -> Unit)? = null
-    // Configurable properties
     var columns = PickerInputs.columns()
         set(value) { field = PickerInputs.columns(value) }
     var emojiSize = PickerInputs.emojiSize()
@@ -163,7 +159,6 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     private var currentTheme = EmojiSheetTheme.light
     private var allCategories: List<EmojiCategory> = emptyList()
     private var itemsById: Map<String, EmojiItem> = emptyMap()
-    // Values are normalized once at load time so search scoring only compares strings.
     private var localizedKeywords: Map<String, List<String>> = emptyMap()
 
     private val searchBar: EmojiSearchBar
@@ -210,7 +205,6 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         orientation = VERTICAL
         layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
 
-        // Search bar
         searchBar = EmojiSearchBar(context, { query ->
             if (query != currentSearchQuery) onSearch(query)
         }, { hasFocus ->
@@ -225,7 +219,6 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         }
         addView(categoryStrip)
 
-        // Grid
         gridAdapter = EmojiGridAdapter(
             theme = currentTheme,
             onEmojiClick = ::handleEmojiClick,
@@ -246,14 +239,11 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         stickyHeaderDecoration = StickyHeaderDecoration(gridAdapter, currentTheme.backgroundColor)
         recyclerView = object : RecyclerView(context) {
             override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
-                // Let RecyclerView track the gesture so header drags scroll normally. Keep
-                // the DOWN off covered cells, including their delayed long-press callbacks.
                 if (super.onInterceptTouchEvent(e)) return true
                 return e.actionMasked == MotionEvent.ACTION_DOWN && stickyHeaderDecoration.contains(e.y)
             }
         }.apply {
             layoutManager = gridLayoutManager
-            // Structural fades expose invisible click targets. Cell tap feedback is independent.
             itemAnimator = null
             adapter = gridAdapter
             addItemDecoration(stickyHeaderDecoration)
@@ -275,7 +265,6 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         })
         recyclerView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> categorySync.onLayout() }
 
-        // Wrap grid + empty state in a FrameLayout so they share the same space
         val density = context.resources.displayMetrics.density
         emptyStateLabel = TextView(context).apply {
             text = DEFAULT_NO_RESULTS_TEXT
@@ -315,8 +304,6 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         cancel: () -> Unit
     ) {
         isModal = true
-        // Material consumes nested scroll deltas even when dragging is disabled.
-        // Leave embedded grids entirely to RecyclerView and their own ancestors.
         recyclerView.isNestedScrollingEnabled = allowDismissGesture
         recyclerView.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
             private val slop = ViewConfiguration.get(context).scaledTouchSlop
@@ -336,8 +323,6 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
                         startedAtTop = !rv.canScrollVertically(-1)
                         downX = e.rawX
                         downY = e.rawY
-                        // Material can intercept the first MOVE before the grid
-                        // can distinguish scrolling from a pull at the top.
                         if (sheetGestureState.protectsGridTouch(startedAtTop)) {
                             rv.parent?.requestDisallowInterceptTouchEvent(true)
                         }
@@ -347,14 +332,11 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
                         if (!tracking) return false
                         val dy = e.rawY - downY
                         if (abs(dy) <= slop || abs(dy) <= abs(e.rawX - downX)) return false
-                        // A tap must still reach the cell while the sheet settles.
                         if (sheetGestureState == SheetGestureState.MOVING) return true
                         if (sheetGestureState == SheetGestureState.COMPACT && dy < 0f) {
                             expand()
                             return true
                         }
-                        // A drag that began in the middle of the grid belongs
-                        // to RecyclerView, even if it later reaches the first row.
                         tracking = false
                         if (allowDismissGesture && sheetGestureState == SheetGestureState.EXPANDED && dy > 0f &&
                             startedAtTop && !rv.canScrollVertically(-1)
@@ -386,7 +368,6 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
                         pulling = false
                         release(distance, speed)
                     }
-                    // Interruptions and pointer changes must never commit a pull.
                     else -> cancelPull()
                 }
             }
@@ -402,7 +383,6 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
             }
 
             private fun recordMovement(e: MotionEvent): Float {
-                // Translating the sheet changes local Y on the next event.
                 val sample = MotionEvent.obtain(e)
                 sample.setLocation(e.rawX, e.rawY)
                 velocity?.addMovement(sample)
@@ -423,15 +403,12 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         })
     }
 
-    // Block taps and long presses before the grid can perform feedback or save a selection.
     override fun dispatchTouchEvent(event: MotionEvent): Boolean =
         !sheetGestureState.acceptsInput || super.dispatchTouchEvent(event)
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
         !sheetGestureState.acceptsInput || super.dispatchKeyEvent(event)
 
-    // The dialog owns its insets. An embedded grid can sit anywhere in the
-    // window, including inside content already resized or scrolled above the IME.
     private fun updateKeyboardOverlap() {
         recyclerView.getLocationInWindow(gridLocation)
         val windowBottom = rootView.height
@@ -467,19 +444,12 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         updateRecyclerBottomPadding()
     }
 
-    /**
-     * Call after setting configurable properties to apply grid + layout changes.
-     * Safe to call repeatedly: grid settings are always refreshed, and the
-     * category-bar hierarchy is only moved when the target position actually changes.
-     */
     fun applyConfiguration() {
         if (gridLayoutManager.spanCount != columns) tonePopup?.dismiss()
-        // Update grid adapter settings (idempotent — safe on every call)
         gridAdapter.spanCount = columns
         gridAdapter.configureCells(emojiSize, enableSkinTones, enableHaptics, enableAnimations)
         gridLayoutManager.spanCount = columns
 
-        // Show/hide search
         searchBar.visibility = if (showSearch) View.VISIBLE else View.GONE
 
         applyCategoryBarPosition()
@@ -488,11 +458,10 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
 
     private fun applyCategoryBarPosition() {
         if (categoryBarPosition == "bottom") {
-            if (bottomBarWrapper != null) return // already wrapped; do not re-move the hierarchy
+            if (bottomBarWrapper != null) return
             moveCategoryBarToBottom()
         } else {
             if (bottomBarWrapper == null) {
-                // Already in the default top layout.
                 baseRecyclerBottomPadding = 0
                 updateRecyclerBottomPadding()
                 return
@@ -502,7 +471,6 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     }
 
     private fun moveCategoryBarToBottom() {
-        // Detach the strip and content frame from their current parents (whatever they are).
         (categoryStrip.parent as? android.view.ViewGroup)?.removeView(categoryStrip)
         (contentFrame.parent as? android.view.ViewGroup)?.removeView(contentFrame)
 
@@ -522,7 +490,6 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         )
         wrapperFrame.addView(contentFrame)
 
-        // Floating pill container with rounded background
         val pillBackground = GradientDrawable().apply {
             setColor(currentTheme.categoryBarBackgroundColor)
             this.cornerRadius = cornerRadius
@@ -552,7 +519,6 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         bottomPillContainer = pillContainer
         wrapperFrame.addView(pillContainer)
 
-        // Bottom padding so grid content scrolls above the floating bar
         val totalBarSpace = stripHeight + bottomInset * 2
         baseRecyclerBottomPadding = totalBarSpace
         updateRecyclerBottomPadding()
@@ -563,14 +529,12 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
 
     private fun restoreCategoryBarToTop() {
         val wrapper = bottomBarWrapper ?: return
-        // Detach views from the wrapper, then drop the wrapper itself.
         (categoryStrip.parent as? android.view.ViewGroup)?.removeView(categoryStrip)
         (contentFrame.parent as? android.view.ViewGroup)?.removeView(contentFrame)
         removeView(wrapper)
         bottomBarWrapper = null
         bottomPillContainer = null
 
-        // Restore the default top order: searchBar, categoryStrip, contentFrame.
         categoryStrip.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         categoryStrip.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         addView(categoryStrip, indexOfChild(searchBar) + 1)
@@ -664,7 +628,6 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
     }
 
     private fun applyTheme(theme: EmojiSheetTheme) {
-        // The adapter starts with the light palette, but modal chrome still needs its initial callback.
         if (theme != currentTheme) {
             tonePopup?.dismiss()
             currentTheme = theme
@@ -832,7 +795,6 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         }
         val popup = picker.show(anchorView, item) ?: return
         tonePopup = popup
-        // The popup belongs to the window, so recycling its anchor won't close it automatically.
         val listener = object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(view: View) = Unit
             override fun onViewDetachedFromWindow(view: View) = popup.dismiss()
@@ -892,15 +854,12 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
         super.onAttachedToWindow()
         refreshSystemTheme(resources.configuration)
         mountedPickers.add(this)
-        // A first load publishes the catalog only after preferences are ready.
         if (allCategories.isNotEmpty()) {
             refreshSkinTones(EmojiSkinTonePicker.getPrefs(context).all)
             if (canShowRecents) refreshRecents(orderedRecentIds())
         }
         if (!viewScope.isActive) {
             viewScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-            // A detach cancels both the field debounce and any active search. Keep
-            // completed results (and their scroll offset) when neither was pending.
             val query = searchBar.query
             if (allCategories.isEmpty()) {
                 loadDataAsync()
@@ -917,7 +876,6 @@ class EmojiSheetUIView(context: Context) : LinearLayout(context) {
                 if (!keyboardVisible) setKeyboardRecyclerBottomPadding(0)
                 insets
             }
-            // Ancestor layout and scrolling can change overlap without new insets.
             viewTreeObserver.addOnPreDrawListener(updateEmbeddedInsets)
             ViewCompat.requestApplyInsets(this)
         }

@@ -1,4 +1,3 @@
-// swiftc ios/EmojiCompatibility.swift tests/EmojiCompatibilityTests.swift -o /tmp/emoji-compatibility && /tmp/emoji-compatibility
 import Foundation
 
 @main

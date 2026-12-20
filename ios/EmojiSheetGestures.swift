@@ -17,7 +17,6 @@ enum EmojiSheetDetent {
         return max(0, min(availableHeight, fullHeight * ratio))
     }
 
-    // A nil target requests dismissal.
     func target(deltaY: CGFloat, velocityY: CGFloat, separation: CGFloat, gestureEnabled: Bool) -> Self? {
         let belowMedium = self == .large ? deltaY - separation : deltaY
         if gestureEnabled && (belowMedium > 120 || velocityY > 1200) { return nil }
@@ -62,8 +61,6 @@ struct EmojiGridDrag {
     mutating func update(translationY: CGFloat, atTop: Bool, canPull: Bool) -> Gesture? {
         switch phase {
         case .undecided:
-            // Track finger travel so bouncing or pinning the content offset can't
-            // trigger expansion. A rejected pull may still reverse and expand.
             furthestDown = max(furthestDown, translationY)
             if furthestDown - translationY > 2 {
                 phase = .scrolling

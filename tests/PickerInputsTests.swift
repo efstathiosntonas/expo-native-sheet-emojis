@@ -1,4 +1,3 @@
-// Compile with ios/PickerInputs.swift and run the resulting executable.
 import Foundation
 
 @main

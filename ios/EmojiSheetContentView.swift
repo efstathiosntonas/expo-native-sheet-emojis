@@ -1,8 +1,6 @@
 import ExpoModulesCore
 import UIKit
 
-// MARK: - Data Models
-
 struct EmojiItem: Sendable {
     let emoji: String
     let name: String
@@ -16,7 +14,6 @@ struct EmojiItem: Sendable {
 
     func applyingSkinTone(_ modifier: String) -> String {
         guard let toneTemplate, Self.skinToneModifiers.contains(modifier) else { return emoji }
-        // The catalog stores the fully qualified light variant, including both modifiers for couples.
         return toneTemplate.replacingOccurrences(of: Self.skinToneModifiers[0], with: modifier, options: .literal)
     }
 }
@@ -25,8 +22,6 @@ struct EmojiSection: Sendable {
     let title: String
     var data: [EmojiItem]
 }
-
-// MARK: - Content View (ExpoView wrapper)
 
 class EmojiSheetContentView: ExpoView {
     let onEmojiSelected = EventDispatcher()
@@ -68,12 +63,7 @@ class EmojiSheetContentView: ExpoView {
                 onOpen(["attachmentId": id])
             }
         } else if let attachmentId {
-            // A transient detach (reparenting, brief clipping) reattaches on the next
-            // runloop. Defer the dismiss and skip it if the view came back, so onDismiss
-            // fires only when the view stays detached (e.g. real unmount).
             let generation = attachmentGeneration
-            // Keep the view for this one turn so the module can report a detach
-            // even after Fabric removes the view's event target.
             DispatchQueue.main.async { [self] in
                 guard attachmentGeneration == generation, window == nil else { return }
                 self.attachmentId = nil

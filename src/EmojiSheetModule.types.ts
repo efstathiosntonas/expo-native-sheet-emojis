@@ -57,11 +57,8 @@ export type EmojiSheetPresentOptions = {
   layoutDirection?: 'ltr' | 'rtl' | 'auto';
   snapPoints?: [number, number];
   categoryBarPosition?: 'top' | 'bottom';
-  /** Integer from 1 to 100. Defaults to 7. */
   columns?: number;
-  /** Positive, finite emoji font size. Defaults to 32. */
   emojiSize?: number;
-  /** Maximum recent emojis shown. Defaults to 30. Negative integers count as zero. */
   recentLimit?: number;
   showSearch?: boolean;
   showRecents?: boolean;
@@ -70,7 +67,6 @@ export type EmojiSheetPresentOptions = {
   enableAnimations?: boolean;
   gestureEnabled?: boolean;
   backdropOpacity?: number;
-  /** For compatibility, 'keycap' hides both # and *. 'keycap_asterisk' hides only *. */
   excludeEmojis?: string[];
   onOpen?: () => void;
 };
@@ -91,18 +87,14 @@ export type EmojiSheetViewProps = ViewProps & {
   translations?: EmojiSheetTranslations;
   layoutDirection?: 'ltr' | 'rtl' | 'auto';
   categoryBarPosition?: 'top' | 'bottom';
-  /** Integer from 1 to 100. Defaults to 7. */
   columns?: number;
-  /** Positive, finite emoji font size. Defaults to 32. */
   emojiSize?: number;
-  /** Maximum recent emojis shown. Defaults to 30. Negative integers count as zero. */
   recentLimit?: number;
   showSearch?: boolean;
   showRecents?: boolean;
   enableSkinTones?: boolean;
   enableHaptics?: boolean;
   enableAnimations?: boolean;
-  /** For compatibility, 'keycap' hides both # and *. 'keycap_asterisk' hides only *. */
   excludeEmojis?: string[];
 };
 
@@ -114,11 +106,8 @@ export type EmojiSheetNativeViewProps = ViewProps & {
   customTheme?: Record<string, string | number>;
   layoutDirection?: 'ltr' | 'rtl' | 'auto';
   categoryBarPosition?: string;
-  /** Integer from 1 to 100. Defaults to 7. */
   columns?: number;
-  /** Positive, finite emoji font size. Defaults to 32. */
   emojiSize?: number;
-  /** Maximum recent emojis shown. Defaults to 30. Negative integers count as zero. */
   recentLimit?: number;
   showSearch?: boolean;
   showRecents?: boolean;

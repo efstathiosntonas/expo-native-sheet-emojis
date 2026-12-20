@@ -7,7 +7,6 @@ const { test } = require('node:test');
 const { compileFunction } = require('node:vm');
 const ts = require('typescript');
 
-// Load the real wrapper with a controllable Expo bridge and no React Native runtime.
 const filename = require.resolve('../src/EmojiSheetModule.ts');
 const { outputText } = ts.transpileModule(readFileSync(filename, 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },

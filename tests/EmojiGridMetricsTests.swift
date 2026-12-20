@@ -1,7 +1,5 @@
 import Foundation
 
-// From the repository root:
-// swiftc ios/EmojiGridMetrics.swift tests/EmojiGridMetricsTests.swift -o EmojiGridMetricsTests && ./EmojiGridMetricsTests
 @main
 enum EmojiGridMetricsTests {
     static func main() {

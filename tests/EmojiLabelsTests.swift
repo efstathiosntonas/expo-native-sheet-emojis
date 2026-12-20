@@ -1,4 +1,3 @@
-// Compile with ios/EmojiLabels.swift. No simulator is required.
 @main
 enum EmojiLabelsTests {
     static func main() {
