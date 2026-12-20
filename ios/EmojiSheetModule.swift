@@ -112,7 +112,7 @@ public class EmojiSheetModule: Module {
                 view.updateCustomTheme(values)
             }
             Prop("categoryBarPosition") { (view, position: String?) in
-                view.updateCategoryBarPosition(position ?? "top")
+                view.updateCategoryBarPosition(PickerInputs.categoryBarPosition(position))
             }
             Prop("layoutDirection") { (view, direction: String?) in
                 view.updateLayoutDirection(direction ?? "auto")
@@ -127,19 +127,19 @@ public class EmojiSheetModule: Module {
                 view.updateRecentLimit(limit ?? PickerInputs.recentLimit())
             }
             Prop("showSearch") { (view, show: Bool?) in
-                view.updateShowSearch(show ?? true)
+                view.updateShowSearch(PickerInputs.showSearch(show))
             }
             Prop("showRecents") { (view, show: Bool?) in
-                view.updateShowRecents(show ?? true)
+                view.updateShowRecents(PickerInputs.showRecents(show))
             }
             Prop("enableSkinTones") { (view, enable: Bool?) in
-                view.updateEnableSkinTones(enable ?? true)
+                view.updateEnableSkinTones(PickerInputs.enableSkinTones(enable))
             }
             Prop("enableHaptics") { (view, enable: Bool?) in
-                view.updateEnableHaptics(enable ?? true)
+                view.updateEnableHaptics(PickerInputs.enableHaptics(enable))
             }
             Prop("enableAnimations") { (view, enable: Bool?) in
-                view.updateEnableAnimations(enable ?? false)
+                view.updateEnableAnimations(PickerInputs.enableAnimations(enable))
             }
             Prop("searchPlaceholder") { (view, text: String?) in
                 view.updateSearchPlaceholder(text ?? EmojiSearchBar.defaultPlaceholder)
@@ -200,15 +200,15 @@ public class EmojiSheetModule: Module {
         let snapPoints = (options["snapPoints"] as? [Double]) ?? [0.5, 1.0]
         let columns = (options["columns"] as? Int) ?? PickerInputs.columns()
         let emojiSize: CGFloat = options["emojiSize"] as? Double ?? PickerInputs.emojiSize()
-        let showSearch = (options["showSearch"] as? Bool) ?? true
-        let showRecents = (options["showRecents"] as? Bool) ?? true
-        let enableSkinTones = (options["enableSkinTones"] as? Bool) ?? true
-        let enableHaptics = (options["enableHaptics"] as? Bool) ?? true
-        let enableAnimations = (options["enableAnimations"] as? Bool) ?? false
+        let showSearch = PickerInputs.showSearch(options["showSearch"] as? Bool)
+        let showRecents = PickerInputs.showRecents(options["showRecents"] as? Bool)
+        let enableSkinTones = PickerInputs.enableSkinTones(options["enableSkinTones"] as? Bool)
+        let enableHaptics = PickerInputs.enableHaptics(options["enableHaptics"] as? Bool)
+        let enableAnimations = PickerInputs.enableAnimations(options["enableAnimations"] as? Bool)
         let recentLimit = (options["recentLimit"] as? Int) ?? PickerInputs.recentLimit()
-        let gestureEnabled = (options["gestureEnabled"] as? Bool) ?? true
+        let gestureEnabled = PickerInputs.gestureEnabled(options["gestureEnabled"] as? Bool)
         let backdropOpacity = (options["backdropOpacity"] as? Double).map { CGFloat($0) }
-        let categoryBarPosition = (options["categoryBarPosition"] as? String) ?? "top"
+        let categoryBarPosition = PickerInputs.categoryBarPosition(options["categoryBarPosition"] as? String)
         let layoutDirection = (options["layoutDirection"] as? String) ?? "auto"
         let categoryNames = options["categoryNames"] as? [String: String]
         let accessibilityStrings = options["accessibilityStrings"] as? [String: String] ?? [:]
@@ -368,7 +368,7 @@ private final class SheetViewController: UIViewController, UIGestureRecognizerDe
     var onRequestDismiss: (() -> Void)?
     var mediumDetentRatio: CGFloat = 0.5
     var largeDetentRatio: CGFloat = 1.0
-    var gestureEnabled: Bool = true
+    var gestureEnabled = PickerInputs.gestureEnabled()
     var accessibilityStrings: [String: String] = [:] {
         didSet { applyAccessibilityStrings() }
     }

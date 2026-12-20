@@ -14,4 +14,32 @@ enum PickerInputs {
     static func recentLimit(_ value: Int? = nil) -> Int {
         max(0, value ?? 30)
     }
+
+    static func showSearch(_ value: Bool? = nil) -> Bool {
+        value ?? true
+    }
+
+    static func showRecents(_ value: Bool? = nil) -> Bool {
+        value ?? true
+    }
+
+    static func enableSkinTones(_ value: Bool? = nil) -> Bool {
+        value ?? true
+    }
+
+    static func enableHaptics(_ value: Bool? = nil) -> Bool {
+        value ?? true
+    }
+
+    static func gestureEnabled(_ value: Bool? = nil) -> Bool {
+        value ?? true
+    }
+
+    static func enableAnimations(_ value: Bool? = nil) -> Bool {
+        value ?? false
+    }
+
+    static func categoryBarPosition(_ value: String? = nil) -> String {
+        value ?? "top"
+    }
 }

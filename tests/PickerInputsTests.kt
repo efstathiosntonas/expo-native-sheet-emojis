@@ -22,6 +22,28 @@ fun main() {
     check(PickerInputs.recentLimit(null) == 30)
     check(PickerInputs.recentLimit(-1) == PickerInputs.recentLimit(0))
 
+    for (flag in listOf<(Boolean?) -> Boolean>(
+        PickerInputs::showSearch, PickerInputs::showRecents, PickerInputs::enableSkinTones,
+        PickerInputs::enableHaptics, PickerInputs::gestureEnabled
+    )) {
+        check(flag(null))
+        check(!flag(false))
+        check(flag(true))
+    }
+    check(PickerInputs.showSearch())
+    check(PickerInputs.showRecents())
+    check(PickerInputs.enableSkinTones())
+    check(PickerInputs.enableHaptics())
+    check(PickerInputs.gestureEnabled())
+    check(!PickerInputs.enableAnimations())
+    check(!PickerInputs.enableAnimations(null))
+    check(PickerInputs.enableAnimations(true))
+
+    check(PickerInputs.categoryBarPosition() == "top")
+    check(PickerInputs.categoryBarPosition(null) == "top")
+    check(PickerInputs.categoryBarPosition("bottom") == "bottom")
+    check(PickerInputs.categoryBarPosition("sideways") == "sideways")
+
     check(PickerInputs.categoryNames(null) == null)
     check(PickerInputs.categoryNames("flags") == null)
     check(PickerInputs.categoryNames(mapOf("flags" to 1.0)) == null)
