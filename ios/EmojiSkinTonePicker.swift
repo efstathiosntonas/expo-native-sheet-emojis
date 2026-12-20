@@ -11,7 +11,7 @@ private final class ToneScrollView: UIScrollView {
 class EmojiSkinTonePicker: UIView {
     static let contentWidth: CGFloat = 6 * 48 + 16
     var onEmojiSelected: ((_ emoji: String, _ modifier: String?) -> Void)?
-    var enableHaptics: Bool = true
+    var enableHaptics: Bool = PickerInputs.enableHaptics()
     var onAccessibilityEscape: (() -> Void)?
 
     private let item: EmojiItem

@@ -15,10 +15,10 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
     weak var delegate: EmojiGridViewDelegate?
     weak var sheetGestureDelegate: EmojiSheetGestureDelegate?
 
-    var columns: Int = 7 {
+    var columns: Int = PickerInputs.columns() {
         didSet { if columns != oldValue { rebuildLayout() } }
     }
-    var emojiSize: CGFloat = 32 {
+    var emojiSize: CGFloat = PickerInputs.emojiSize() {
         didSet {
             guard emojiSize != oldValue else { return }
             if EmojiGridMetrics.cellHeight(for: emojiSize) != EmojiGridMetrics.cellHeight(for: oldValue) {
@@ -27,15 +27,15 @@ class EmojiGridView: UIView, UICollectionViewDataSource, UICollectionViewDelegat
             refreshVisibleCells()
         }
     }
-    var enableSkinTones: Bool = true {
+    var enableSkinTones: Bool = PickerInputs.enableSkinTones() {
         didSet {
             guard enableSkinTones != oldValue else { return }
             if !enableSkinTones { dismissSkinTonePicker() }
             refreshVisibleCells()
         }
     }
-    var enableHaptics: Bool = true
-    var enableAnimations: Bool = false
+    var enableHaptics: Bool = PickerInputs.enableHaptics()
+    var enableAnimations: Bool = PickerInputs.enableAnimations()
     var accessibilityStrings: [String: String] = [:] {
         didSet {
             guard accessibilityStrings != oldValue else { return }
@@ -554,7 +554,7 @@ private class EmojiCell: UICollectionViewCell {
     override init(frame: CGRect) {
         super.init(frame: frame)
         emojiLabel.translatesAutoresizingMaskIntoConstraints = false
-        emojiLabel.font = .systemFont(ofSize: 32)
+        emojiLabel.font = .systemFont(ofSize: PickerInputs.emojiSize())
         emojiLabel.textAlignment = .center
         contentView.addSubview(emojiLabel)
         NSLayoutConstraint.activate([
@@ -567,7 +567,7 @@ private class EmojiCell: UICollectionViewCell {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func configure(emoji: String, fontSize: CGFloat = 32) {
+    func configure(emoji: String, fontSize: CGFloat = PickerInputs.emojiSize()) {
         emojiLabel.text = emoji
         emojiLabel.font = .systemFont(ofSize: fontSize)
     }
