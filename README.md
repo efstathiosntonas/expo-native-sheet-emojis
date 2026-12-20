@@ -82,7 +82,9 @@ function MyComponent() {
 
 ## Theming
 
-Use the built-in presets or provide a full custom theme object:
+Use the built-in presets or provide a full custom theme object. Both `EmojiSheetModule.present()` and `EmojiSheetView` accept a theme name or a theme object. The exported `lightTheme` and `darkTheme` objects match the `'light'` and `'dark'` presets.
+
+Theme colors accept any React Native color string, such as `'#RRGGBB'`, `'#RRGGBBAA'`, `'#RGB'`, `'rgba(0, 0, 0, 0.5)'` or `'black'`. They render the same on iOS and Android. A field with an invalid color uses its default.
 
 ```typescript
 import { EmojiSheetModule, lightTheme, darkTheme } from 'expo-native-sheet-emojis';
@@ -345,7 +347,8 @@ All theme fields with their purpose:
 | categoryActiveBackgroundColor | `string` | no | Background behind the active category icon |
 | handleColor | `string` | no | Color of the sheet drag handle |
 | dividerColor | `string` | yes | Color for divider lines |
-| categoryBarBackgroundColor | `string` | no | Background of the category bar area |
+| categoryBarBackgroundColor | `string` | no | Background of the category bar area. In bottom bar mode, iOS uses a blur material instead |
+| backdropOpacity | `number` | no | Backdrop opacity behind the sheet when `backdropOpacity` is not set in the options. Defaults to `0.22` |
 
 ### EmojiSheetTranslations
 
@@ -373,7 +376,7 @@ All theme fields with their purpose:
 | enableHaptics | `boolean` | `true` | Haptic feedback on tap, long-press, and skin tone select |
 | enableAnimations | `boolean` | `false` | Scale animation on emoji tap (mainly useful for embedded `EmojiSheetView`) |
 | gestureEnabled | `boolean` | `true` | Allow swipe-down and backdrop-tap dismissal. When `false`, swiping up still expands the sheet, and the drag handle button, Android Back, the iOS VoiceOver escape gesture, emoji selection and `dismiss()` still close it |
-| backdropOpacity | `number` | `0.22` | Opacity of the backdrop behind the sheet |
+| backdropOpacity | `number` | theme value | Opacity of the backdrop behind the sheet. Defaults to `0.4` for the dark theme and `0.22` for other themes |
 | excludeEmojis | `string[]` | `[]` | Emoji IDs to hide from the picker |
 | onOpen | `() => void` | -- | Called when the sheet becomes visible |
 
@@ -431,7 +434,7 @@ await EmojiSheetModule.present({
 | enableAnimations | `boolean` | `false` | Scale animation on emoji tap (mainly useful for embedded `EmojiSheetView`) |
 | excludeEmojis | `string[]` | `[]` | Emoji IDs to exclude |
 | gestureEnabled | `boolean` | `true` | Swipe-down and backdrop-tap dismissal |
-| backdropOpacity | `number` | `0.22` | Backdrop opacity |
+| backdropOpacity | `number` | theme value | Backdrop opacity. `0.4` for the dark theme, `0.22` for other themes |
 
 ## Companion: expo-native-emojis-popup
 

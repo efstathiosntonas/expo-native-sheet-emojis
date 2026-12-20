@@ -23,6 +23,8 @@ class EmojiSheetContentView(
     private val onOpen by EventDispatcher()
     private val pickerView = EmojiSheetUIView(context)
     private var needsGridRebuild = false
+    private var themeName = "light"
+    private var customTheme: Map<String, Any>? = null
 
     init {
         pickerView.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
@@ -72,7 +74,21 @@ class EmojiSheetContentView(
     }
 
     fun updateTheme(theme: String) {
-        pickerView.updateTheme(theme)
+        themeName = theme
+        applyTheme()
+    }
+
+    fun updateCustomTheme(values: Map<String, Any>?) {
+        customTheme = values
+        applyTheme()
+    }
+
+    private fun applyTheme() {
+        if (themeName == "custom") {
+            pickerView.applyCustomTheme(EmojiSheetTheme.custom(customTheme.orEmpty()))
+        } else {
+            pickerView.updateTheme(themeName)
+        }
     }
 
     fun updateCategoryBarPosition(position: String) {

@@ -1,50 +1,14 @@
 import { NativeModule, requireNativeModule } from 'expo';
-import type {
-  EmojiSheetResult,
-  EmojiSheetPresentOptions,
-  EmojiSheetTheme,
-} from './EmojiSheetModule.types';
+import type { EmojiSheetResult, EmojiSheetPresentOptions } from './EmojiSheetModule.types';
+import { nativeTheme, nativeTranslations } from './nativeOptions';
 
 type NativeOptions = Record<string, unknown>;
 
 function flattenOptions(options: EmojiSheetPresentOptions): NativeOptions {
-  const flat: NativeOptions = {};
-
-  // Theme
-  if (options.theme) {
-    if (typeof options.theme === 'string') {
-      flat.theme = options.theme;
-    } else {
-      const theme = options.theme as EmojiSheetTheme;
-      flat.theme = 'custom';
-      flat.backgroundColor = theme.backgroundColor;
-      flat.searchBarBackgroundColor = theme.searchBarBackgroundColor;
-      flat.textColor = theme.textColor;
-      flat.textSecondaryColor = theme.textSecondaryColor;
-      flat.accentColor = theme.accentColor;
-      flat.dividerColor = theme.dividerColor;
-      if (theme.searchTextColor) flat.searchTextColor = theme.searchTextColor;
-      if (theme.placeholderTextColor) flat.placeholderTextColor = theme.placeholderTextColor;
-      if (theme.selectionColor) flat.selectionColor = theme.selectionColor;
-      if (theme.categoryIconColor) flat.categoryIconColor = theme.categoryIconColor;
-      if (theme.categoryActiveIconColor)
-        flat.categoryActiveIconColor = theme.categoryActiveIconColor;
-      if (theme.categoryActiveBackgroundColor)
-        flat.categoryActiveBackgroundColor = theme.categoryActiveBackgroundColor;
-      if (theme.handleColor) flat.handleColor = theme.handleColor;
-      if (theme.categoryBarBackgroundColor)
-        flat.categoryBarBackgroundColor = theme.categoryBarBackgroundColor;
-    }
-  }
-
-  // Translations
-  if (options.translations) {
-    if (options.translations.searchPlaceholder != null)
-      flat.searchPlaceholder = options.translations.searchPlaceholder;
-    if (options.translations.noResultsText != null)
-      flat.noResultsText = options.translations.noResultsText;
-    if (options.translations.categoryNames) flat.categoryNames = options.translations.categoryNames;
-  }
+  const flat: NativeOptions = {
+    ...nativeTheme(options.theme),
+    ...nativeTranslations(options.translations),
+  };
 
   // Layout & behavior
   if (options.layoutDirection) flat.layoutDirection = options.layoutDirection;

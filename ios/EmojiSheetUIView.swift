@@ -278,6 +278,7 @@ class EmojiSheetUIView: UIView,
             categoryStrip.removeFromSuperview()
             blurView.contentView.addSubview(categoryStrip)
             categoryStrip.translatesAutoresizingMaskIntoConstraints = false
+            categoryStrip.isFloating = true
 
             // Floating pill: inset from edges, above safe area
             let pillBottom = shadowWrapper.bottomAnchor.constraint(
@@ -311,6 +312,7 @@ class EmojiSheetUIView: UIView,
                 addSubview(categoryStrip)
                 categoryStrip.translatesAutoresizingMaskIntoConstraints = false
             }
+            categoryStrip.isFloating = false
 
             baseGridBottomInset = 0
             placementConstraints = [

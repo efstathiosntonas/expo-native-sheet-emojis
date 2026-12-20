@@ -59,6 +59,7 @@ type EmojiSheetTheme = {
   categoryActiveBackgroundColor?: string; // circle behind selected icon (defaults to dividerColor)
   handleColor?: string;                // sheet drag handle bar
   categoryBarBackgroundColor?: string; // category bar background (defaults to backgroundColor)
+  backdropOpacity?: number;            // sheet backdrop opacity when options.backdropOpacity is unset (default: 0.22)
 };
 
 type EmojiCategory =
@@ -95,7 +96,7 @@ type EmojiSheetPresentOptions = {
   enableAnimations?: boolean;                  // default: false -- scale animation on emoji tap (useful for embedded EmojiSheetView)
   onOpen?: () => void;                         // called when the sheet becomes visible
   gestureEnabled?: boolean;                    // default: true (swipe-to-dismiss)
-  backdropOpacity?: number;                    // default: 0.22
+  backdropOpacity?: number;                    // default: 0.4 for the dark theme, 0.22 for other themes
   excludeEmojis?: string[];                    // default: [] -- emoji IDs to hide
 };
 
@@ -192,6 +193,12 @@ import { EmojiSheetModule, lightTheme, darkTheme } from 'expo-native-sheet-emoji
 await EmojiSheetModule.present({ theme: 'dark' });
 await EmojiSheetModule.present({ theme: darkTheme });
 
+// EmojiSheetView accepts the same theme names and objects
+<EmojiSheetView theme={darkTheme} onEmojiSelected={(emoji) => console.log(emoji)} />
+
+// Colors accept any React Native color string ('#RRGGBB', '#RRGGBBAA', 'rgba(...)', 'black', ...)
+// Invalid colors fall back to the default for that field.
+
 // Custom theme object
 await EmojiSheetModule.present({
   theme: {
@@ -217,14 +224,15 @@ const lightTheme: EmojiSheetTheme = {
   backgroundColor: '#FFFFFF',
   searchBarBackgroundColor: '#F0F0F0',
   textColor: '#000000',
-  textSecondaryColor: '#808080',
+  textSecondaryColor: '#00000080',
   accentColor: '#EA4578',
   dividerColor: '#E0E0E0',
-  categoryIconColor: '#666666',
+  categoryIconColor: '#00000080',
   categoryActiveIconColor: '#EA4578',
   categoryActiveBackgroundColor: '#E0E0E0',
   handleColor: '#B8B8B8',
   categoryBarBackgroundColor: '#FFFFFF',
+  backdropOpacity: 0.22,
 };
 ```
 
@@ -235,14 +243,15 @@ const darkTheme: EmojiSheetTheme = {
   backgroundColor: '#1A1A2E',
   searchBarBackgroundColor: '#2A2F39',
   textColor: '#FFFFFF',
-  textSecondaryColor: '#999999',
+  textSecondaryColor: '#FFFFFF99',
   accentColor: '#EA4578',
-  dividerColor: '#3A3A4A',
-  categoryIconColor: '#808080',
+  dividerColor: '#FFFFFF26',
+  categoryIconColor: '#FFFFFF80',
   categoryActiveIconColor: '#EA4578',
-  categoryActiveBackgroundColor: '#3A3A4A',
-  handleColor: '#666666',
+  categoryActiveBackgroundColor: '#FFFFFF26',
+  handleColor: '#808080',
   categoryBarBackgroundColor: '#1A1A2E',
+  backdropOpacity: 0.4,
 };
 ```
 

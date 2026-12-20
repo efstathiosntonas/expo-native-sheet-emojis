@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Appearance,
   View,
   Text,
   TouchableOpacity,
@@ -56,9 +57,48 @@ function EmojiSheetExample() {
     EmojiSheetModule.present({ theme });
     setTimeout(() => DevSettings.reload(), 2000);
   };
+  const [themeSource, setThemeSource] = useState<'name' | 'object'>('object');
+  const [appScheme, setAppScheme] = useState<'unspecified' | 'light' | 'dark'>('unspecified');
 
   const effectiveDark = themeMode === 'system' ? systemScheme === 'dark' : themeMode === 'dark';
-  const theme = themeMode === 'system' ? 'system' : effectiveDark ? darkTheme : lightTheme;
+  const theme =
+    themeMode === 'system'
+      ? 'system'
+      : themeSource === 'name'
+        ? themeMode
+        : effectiveDark
+          ? darkTheme
+          : lightTheme;
+
+  const cycleAppScheme = () => {
+    const next =
+      appScheme === 'unspecified' ? 'light' : appScheme === 'light' ? 'dark' : 'unspecified';
+    Appearance.setColorScheme(next);
+    setAppScheme(next);
+  };
+
+  const handlePresentCustomColors = async () => {
+    const result = await EmojiSheetModule.present({
+      theme: {
+        backgroundColor: 'black',
+        searchBarBackgroundColor: '#333',
+        textColor: 'white',
+        textSecondaryColor: 'rgba(255, 255, 255, 0.6)',
+        accentColor: 'orange',
+        dividerColor: '#FFFFFF33',
+        categoryBarBackgroundColor: 'navy',
+        handleColor: 'orange',
+      },
+      layoutDirection,
+    });
+
+    if (!result.cancelled) {
+      setSelectedEmoji(result.emoji);
+    }
+  };
+
+  const appSchemeLabel =
+    appScheme === 'unspecified' ? 'Unset' : appScheme === 'light' ? 'Light' : 'Dark';
   const bg = effectiveDark ? '#1A1A2E' : '#FFFFFF';
   const textColor = effectiveDark ? '#FFFFFF' : '#000000';
 
@@ -203,6 +243,31 @@ function EmojiSheetExample() {
           </Text>
         </TouchableOpacity>
 
+        <TouchableOpacity
+          style={[styles.button, { backgroundColor: effectiveDark ? '#333' : '#DDD' }]}
+          onPress={() => setThemeSource(themeSource === 'name' ? 'object' : 'name')}
+        >
+          <Text style={[styles.buttonText, { color: textColor }]}>
+            Theme Source: {themeSource === 'name' ? 'Name' : 'Object'}
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.button, { backgroundColor: effectiveDark ? '#333' : '#DDD' }]}
+          onPress={cycleAppScheme}
+        >
+          <Text style={[styles.buttonText, { color: textColor }]}>
+            App Appearance: {appSchemeLabel}
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.button, { backgroundColor: '#5B6C8F' }]}
+          onPress={handlePresentCustomColors}
+        >
+          <Text style={styles.buttonText}>Present (Custom Colors)</Text>
+        </TouchableOpacity>
+
         <View style={styles.controlGroup}>
           <Text style={[styles.controlLabel, { color: textColor }]}>
             Layout Direction: {layoutDirectionLabel}
@@ -324,7 +389,7 @@ function EmojiSheetExample() {
           <View style={styles.embeddedContainer}>
             <EmojiSheetView
               style={styles.embeddedView}
-              theme={themeMode === 'system' ? 'system' : effectiveDark ? 'dark' : 'light'}
+              theme={theme}
               layoutDirection={layoutDirection}
               recentLimit={embeddedRecentLimit}
               excludeEmojis={['keycap']}

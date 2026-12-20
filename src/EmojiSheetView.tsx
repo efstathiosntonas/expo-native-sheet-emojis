@@ -1,6 +1,7 @@
 import { type NativeModule, requireNativeModule, requireNativeView } from 'expo';
 import * as React from 'react';
 import type { EmojiSheetNativeViewProps, EmojiSheetViewProps } from './EmojiSheetModule.types';
+import { nativeTheme, nativeTranslations } from './nativeOptions';
 
 const NativeView: React.ComponentType<EmojiSheetNativeViewProps> = requireNativeView('EmojiSheet');
 
@@ -65,7 +66,8 @@ export default function EmojiSheetView({
   return (
     <NativeView
       {...rest}
-      theme={typeof theme === 'string' ? theme : undefined}
+      {...nativeTheme(theme)}
+      {...nativeTranslations(translations)}
       layoutDirection={layoutDirection}
       categoryBarPosition={categoryBarPosition}
       columns={columns}
@@ -77,9 +79,6 @@ export default function EmojiSheetView({
       enableHaptics={enableHaptics}
       enableAnimations={enableAnimations}
       excludeEmojis={excludeEmojis}
-      searchPlaceholder={translations?.searchPlaceholder}
-      noResultsText={translations?.noResultsText}
-      categoryNames={translations?.categoryNames}
       onEmojiSelected={({ nativeEvent }) => {
         onEmojiSelected(nativeEvent.emoji, nativeEvent.name, nativeEvent.id);
       }}
